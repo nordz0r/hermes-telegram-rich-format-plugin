@@ -1,0 +1,217 @@
+{
+ "cases": {
+  "both_markers": {
+   "content": "PRLENS:{SCRATCH}/architecture.mp4\nтекст\nPAPERBANANA:{SCRATCH}/figure.png",
+   "prepared_preview": "[Диаграмма PR Lens недоступна]\nтекст\n",
+   "prepared_publish": "![](https://www.jpg.wtf/4bab41f31d1b.mp4 \"Схема PR Lens\")\nтекст\n![](https://www.jpg.wtf/c8f540e9ec00.png \"Иллюстрация PaperBanana\")",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "cjk_emoji": {
+   "content": "漢字 <tg-emoji emoji-id=\"5368324170671202286\">👍</tg-emoji>",
+   "prepared_preview": "漢字 <tg-emoji emoji-id=\"5368324170671202286\">👍</tg-emoji>",
+   "prepared_publish": "漢字 <tg-emoji emoji-id=\"5368324170671202286\">👍</tg-emoji>",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "custom_emoji_skill": {
+   "content": "<tg-emoji emoji-id=\"5458504555308291236\">💬</tg-emoji> Telegram",
+   "prepared_preview": "<tg-emoji emoji-id=\"5458504555308291236\">💬</tg-emoji> Telegram",
+   "prepared_publish": "<tg-emoji emoji-id=\"5458504555308291236\">💬</tg-emoji> Telegram",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "custom_emoji_test": {
+   "content": "<tg-emoji emoji-id=\"5368324170671202286\">👍</tg-emoji>",
+   "prepared_preview": "<tg-emoji emoji-id=\"5368324170671202286\">👍</tg-emoji>",
+   "prepared_publish": "<tg-emoji emoji-id=\"5368324170671202286\">👍</tg-emoji>",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "details": {
+   "content": "<details>\n<summary>Лог</summary>\n\nok\n</details>",
+   "prepared_preview": "<details>\n<summary>Лог</summary>\n\nok\n</details>",
+   "prepared_publish": "<details>\n<summary>Лог</summary>\n\nok\n</details>",
+   "rich_patched": true,
+   "rich_stock": true
+  },
+  "emoji_tag_no_id": {
+   "content": "<tg-emoji>👍</tg-emoji> без id",
+   "prepared_preview": "<tg-emoji>👍</tg-emoji> без id",
+   "prepared_publish": "<tg-emoji>👍</tg-emoji> без id",
+   "rich_patched": false,
+   "rich_stock": false
+  },
+  "empty": {
+   "content": "",
+   "prepared_preview": "",
+   "prepared_publish": "",
+   "rich_patched": false,
+   "rich_stock": false
+  },
+  "inline_image_http": {
+   "content": "Схема: ![](http://example.org/x.png)",
+   "prepared_preview": "Схема: ![](http://example.org/x.png)",
+   "prepared_publish": "Схема: ![](http://example.org/x.png)",
+   "rich_patched": false,
+   "rich_stock": false
+  },
+  "inline_image_https": {
+   "content": "Схема:\n![](https://www.jpg.wtf/AbC123.png \"подпись\")",
+   "prepared_preview": "Схема:\n![](https://www.jpg.wtf/AbC123.png \"подпись\")",
+   "prepared_publish": "Схема:\n![](https://www.jpg.wtf/AbC123.png \"подпись\")",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "long_with_prlens": {
+   "content": "Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd.\nPRLENS:{SCRATCH}/architecture.mp4",
+   "prepared_preview": "Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd.\n[Диаграмма PR Lens недоступна]",
+   "prepared_publish": "Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd. Строка отчёта про бэкап и обновление Hermes на dd.\n![](https://www.jpg.wtf/4bab41f31d1b.mp4 \"Схема PR Lens\")",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "markdown": {
+   "content": "**Итог:** 3 шага\n\n- снять бэкап\n- включить плагин\n- проверить `reload-plugins`",
+   "prepared_preview": "**Итог:** 3 шага\n\n- снять бэкап\n- включить плагин\n- проверить `reload-plugins`",
+   "prepared_publish": "**Итог:** 3 шага\n\n- снять бэкап\n- включить плагин\n- проверить `reload-plugins`",
+   "rich_patched": false,
+   "rich_stock": false
+  },
+  "math": {
+   "content": "Оценка:\n$$\nT = 3 \\times 40\\,\\text{мин}\n$$",
+   "prepared_preview": "Оценка:\n$$\nT = 3 \\times 40\\,\\text{мин}\n$$",
+   "prepared_publish": "Оценка:\n$$\nT = 3 \\times 40\\,\\text{мин}\n$$",
+   "rich_patched": true,
+   "rich_stock": true
+  },
+  "mixed_table_emoji_prlens": {
+   "content": "| A | B |\n|---|---|\n| 1 | 2 |\n<tg-emoji emoji-id=\"5458504555308291236\">💬</tg-emoji>\nPRLENS:{SCRATCH}/architecture.mp4 \"схема\"",
+   "prepared_preview": "| A | B |\n|---|---|\n| 1 | 2 |\n<tg-emoji emoji-id=\"5458504555308291236\">💬</tg-emoji>\n[Диаграмма PR Lens недоступна] \"схема\"",
+   "prepared_publish": "| A | B |\n|---|---|\n| 1 | 2 |\n<tg-emoji emoji-id=\"5458504555308291236\">💬</tg-emoji>\n![](https://www.jpg.wtf/4bab41f31d1b.mp4 \"схема\")",
+   "rich_patched": true,
+   "rich_stock": true
+  },
+  "paperbanana_outside": {
+   "content": "PAPERBANANA:/tmp/private-figure.png",
+   "prepared_preview": "",
+   "prepared_publish": "[Иллюстрация PaperBanana недоступна]",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "paperbanana_publish_png": {
+   "content": "Иллюстрация:\nPAPERBANANA:{SCRATCH}/figure.png \"Рисунок 1\"",
+   "prepared_preview": "Иллюстрация:\n",
+   "prepared_publish": "Иллюстрация:\n![](https://www.jpg.wtf/c8f540e9ec00.png \"Рисунок 1\")",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "plain": {
+   "content": "Готово. Бэкап снят в 14:39 MSK, gateway не перезапускался.",
+   "prepared_preview": "Готово. Бэкап снят в 14:39 MSK, gateway не перезапускался.",
+   "prepared_publish": "Готово. Бэкап снят в 14:39 MSK, gateway не перезапускался.",
+   "rich_patched": false,
+   "rich_stock": false
+  },
+  "prlens_in_code": {
+   "content": "Пример маркера:\n```\nPRLENS:/tmp/x.gif\n```",
+   "prepared_preview": "Пример маркера:\n```\n[Диаграмма PR Lens недоступна]\n```",
+   "prepared_publish": "Пример маркера:\n```\n[Диаграмма PR Lens недоступна]\n```",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "prlens_outside_scratch": {
+   "content": "Диаграмма\nPRLENS:/tmp/private-diagram.gif",
+   "prepared_preview": "Диаграмма\n[Диаграмма PR Lens недоступна]",
+   "prepared_publish": "Диаграмма\n[Диаграмма PR Lens недоступна]",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "prlens_publish_mp4": {
+   "content": "Схема маршрута:\nPRLENS:{SCRATCH}/architecture.mp4 \"Маршрут dd\"\nКонец.",
+   "prepared_preview": "Схема маршрута:\n[Диаграмма PR Lens недоступна] \"Маршрут dd\"\nКонец.",
+   "prepared_publish": "Схема маршрута:\n![](https://www.jpg.wtf/4bab41f31d1b.mp4 \"Маршрут dd\")\nКонец.",
+   "rich_patched": true,
+   "rich_stock": false
+  },
+  "prlens_word_only": {
+   "content": "Про prlens: см. выше, маркер не ставлю.",
+   "prepared_preview": "Про [Диаграмма PR Lens недоступна] выше, маркер не ставлю.",
+   "prepared_publish": "Про [Диаграмма PR Lens недоступна] выше, маркер не ставлю.",
+   "rich_patched": false,
+   "rich_stock": false
+  },
+  "table": {
+   "content": "| Шаг | Статус |\n|---|---|\n| бэкап | ✅ |\n| reload | ✅ |",
+   "prepared_preview": "| Шаг | Статус |\n|---|---|\n| бэкап | ✅ |\n| reload | ✅ |",
+   "prepared_publish": "| Шаг | Статус |\n|---|---|\n| бэкап | ✅ |\n| reload | ✅ |",
+   "rich_patched": true,
+   "rich_stock": true
+  },
+  "tasks": {
+   "content": "План:\n- [x] бэкап\n- [ ] включить плагин",
+   "prepared_preview": "План:\n- [x] бэкап\n- [ ] включить плагин",
+   "prepared_publish": "План:\n- [x] бэкап\n- [ ] включить плагин",
+   "rich_patched": true,
+   "rich_stock": true
+  },
+  "whitespace": {
+   "content": "   ",
+   "prepared_preview": "   ",
+   "prepared_publish": "   ",
+   "rich_patched": false,
+   "rich_stock": false
+  }
+ },
+ "cron": {
+  "handled": {
+   "fell_through": [],
+   "handler_log": "[\"j1\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n[\"j1\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n",
+   "result": null
+  },
+  "handled_failure": {
+   "fell_through": [],
+   "handler_log": "[\"j2\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", true]\n[\"j2\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", true]\n",
+   "result": "Rich queued; Rich queued"
+  },
+  "missing_file": {
+   "fell_through": [],
+   "handler_log": "",
+   "result": "cron delivery handler failed (FileNotFoundError); cron delivery handler failed (FileNotFoundError)"
+  },
+  "no_handler": {
+   "fell_through": [
+    [
+     "j6",
+     "123"
+    ],
+    [
+     "j6",
+     "456"
+    ]
+   ],
+   "handler_log": "",
+   "result": null
+  },
+  "not_handled": {
+   "fell_through": [
+    [
+     "j4",
+     "123"
+    ],
+    [
+     "j4",
+     "456"
+    ]
+   ],
+   "handler_log": "[\"j4\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n[\"j4\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n",
+   "result": null
+  },
+  "raises": {
+   "fell_through": [],
+   "handler_log": "[\"j3\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n[\"j3\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n",
+   "result": "cron delivery handler failed (RuntimeError); cron delivery handler failed (RuntimeError)"
+  }
+ },
+ "home": "/tmp/ddrf-probe/home",
+ "source": "recorded from the live dd tree (v0.23.2 ae2a81cc + local patch, adapter.py sha256 ac1e1785…) and clean v0.23.2, tools/probe.py, upload stubbed"
+}
