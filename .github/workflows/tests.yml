@@ -1,0 +1,44 @@
+# For DevOps: put into nordz0r/hermes-dd-rich-format-plugin as .github/workflows/tests.yml
+# (the bot's gh token has no `workflow` scope, so the bot does not push it).
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.14"]
+
+    defaults:
+      run:
+        working-directory: dd_rich_format
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # pytest treats the repo root (__init__.py) as a package; the default checkout dir
+          # name 'hermes-dd-rich-format-plugin' has hyphens and breaks 'from . import ...'.
+          path: dd_rich_format
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pyyaml httpx
+
+      - name: Test
+        run: pytest -q tests
+
+      - name: Validate the plugin manifest
+        run: |
+          python -c "import yaml,pathlib; m=yaml.safe_load(pathlib.Path('plugin.yaml').read_text(encoding='utf-8')); assert m['name']=='dd-rich-format'; assert pathlib.Path('__init__.py').is_file(); print('manifest ok:', m['version'])"
