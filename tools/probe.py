@@ -8,22 +8,29 @@ The same corpus runs against the patched dd tree (reference) and a clean tree + 
 from __future__ import annotations
 
 import asyncio
+import atexit
 import hashlib
 import importlib.util
 import json
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 TOOLS = Path(__file__).resolve().parent
-HOME = Path("/tmp/ddrf-probe/home")
+# Scratch profile home. $DDRF_PROBE_DIR pins it; otherwise a fresh private temp dir per run, so two runs never
+# share (or delete) each other's files. Paths in the output are normalised to {HOME}.
+_PINNED = os.environ.get("DDRF_PROBE_DIR")
+HOME = Path(_PINNED or tempfile.mkdtemp(prefix="ddrf-probe-")) / "home"
+if not _PINNED:
+    atexit.register(shutil.rmtree, HOME.parent, ignore_errors=True)
 
 
 def setup_home() -> None:
-    if HOME.parent.exists():
-        shutil.rmtree(HOME.parent)
+    if HOME.exists():
+        shutil.rmtree(HOME)  # only our own "home" subdirectory, never the pinned parent
     (HOME / "cache" / "scratch").mkdir(parents=True)
     for f in (TOOLS / "media").iterdir():
         shutil.copy(f, HOME / "cache" / "scratch" / f.name)
@@ -222,7 +229,7 @@ def cron_cases() -> dict:
             sched.load_config = lambda cfg=cfg: cfg
             res = delivery._deliver_result(dict(job), "cron output **bold**", for_failure=fail)
             log = (HOME / "handler.log").read_text() if (HOME / "handler.log").exists() else ""
-            out[case] = {"result": res, "handler_log": log, "fell_through": list(fell_through)}
+            out[case] = {"result": res, "handler_log": log.replace(str(HOME), "{HOME}"), "fell_through": list(fell_through)}
     finally:
         delivery._resolve_delivery_targets, delivery._prepare_target_delivery = orig_targets, orig_prepare
         sched.load_config, gateway.config.load_gateway_config = orig_load, orig_gw

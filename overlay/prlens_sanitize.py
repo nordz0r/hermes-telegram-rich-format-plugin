@@ -7,14 +7,33 @@ and repairs references (node.lane, edge from/to, flow participants/messages)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Optional
 
-SCHEMA_CANDIDATES = (
-    Path.home() / ".cache/pr-lens-diagrams/node_modules/@coldtea/pr-lens-schema/json-schema/graph-doc.schema.json",
-    Path("/root/.cache/pr-lens-diagrams/node_modules/@coldtea/pr-lens-schema/json-schema/graph-doc.schema.json"),
-)
+_SCHEMA_REL = "node_modules/@coldtea/pr-lens-schema/json-schema/graph-doc.schema.json"
+
+
+def _account_home() -> Path:
+    """Home of the account the process runs as, even when $HOME was redirected (a profile home)."""
+    try:
+        import pwd
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except Exception:  # noqa: BLE001 - no pwd module or no passwd entry
+        return Path.home()
+
+
+def _schema_candidates() -> tuple:
+    override = os.environ.get("PR_LENS_DIAGRAMS_CACHE")  # directory that holds node_modules/
+    dirs = ([Path(override)] if override else []) + [
+        Path.home() / ".cache/pr-lens-diagrams",
+        _account_home() / ".cache/pr-lens-diagrams",  # same directory as the old fixed path on dd
+    ]
+    return tuple(d / _SCHEMA_REL for d in dirs)
+
+
+SCHEMA_CANDIDATES = _schema_candidates()
 ZERO_SHA = "0" * 40
 _ID_BAD = re.compile(r"[^A-Za-z0-9._:/-]+")
 _ENUM_DEFAULT = {"delta": "unchanged", "kind": "other", "emphasis": "normal"}

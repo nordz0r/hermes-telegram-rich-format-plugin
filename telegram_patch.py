@@ -44,8 +44,10 @@ REQUIRED_INTERFACE: dict[str, tuple[str, ...]] = {
 }
 ASYNC_METHODS = {"_send_text_locked", "edit_message", "send_draft"}
 
-# class -> "installed" | "core-patch" | "incompatible: ..." | "error: ..."
+# class -> "installed" | "installed (core partial: ...)" | "core-patch" | "incompatible: ..." | "error: ..."
 STATUS: dict[str, str] = {}
+_WARNED: set[str] = set()
+_MISSING = object()
 
 
 def needs_rich_extra(content: str) -> bool:
@@ -68,6 +70,7 @@ def check_interface(cls: type) -> list[str]:
         try:
             sig = inspect.signature(raw)
         except (TypeError, ValueError):
+            problems.append(f"{name}: signature unreadable")
             continue
         var_kw = any(p.kind is p.VAR_KEYWORD for p in sig.parameters.values())
         problems += [f"{name}: no parameter {p}" for p in params if p not in sig.parameters and not var_kw]
@@ -92,14 +95,6 @@ def _ensure_attrs(adapter: Any) -> None:
     if not hasattr(adapter, "_pr_lens_proxy_configured"):
         extra = getattr(getattr(adapter, "config", None), "extra", None) or {}
         adapter._pr_lens_proxy_configured = extra.get("proxy_url")
-
-
-def _utf16_len(text: str) -> int:
-    try:
-        from gateway.platforms.base import utf16_len
-        return utf16_len(text)
-    except Exception:  # noqa: BLE001
-        return len((text or "").encode("utf-16-le")) // 2
 
 
 def _redact(module_name: str, func: str, content: str) -> str:
@@ -143,54 +138,103 @@ async def _prepare_paperbanana(self, content: str, *, publish: bool = True) -> s
                           prepare_name="prepare_paperbanana", redact_name="redact_paperbanana", label="PaperBanana")
 
 
+for _fn in (_prepare_pr_lens, _prepare_paperbanana):
+    setattr(_fn, MARK, True)  # ours: must not be mistaken for the core's own helpers
+
+
 async def _prepare_both(adapter: Any, content: str, publish: bool) -> str:
     content = await adapter._prepare_pr_lens(content, publish=publish)
     return await adapter._prepare_paperbanana(content, publish=publish)
 
 
+def _signature(stock: Callable) -> Optional[inspect.Signature]:
+    try:
+        return inspect.signature(stock)
+    except (TypeError, ValueError):
+        return None
+
+
+def _bind(sig: Optional[inspect.Signature], args: tuple, kwargs: dict) -> Optional[inspect.BoundArguments]:
+    """Bind the call to the stock signature (``args[0]`` is ``self``). None -> let the stock method judge it."""
+    if sig is None:
+        return None
+    try:
+        bound = sig.bind(*args, **kwargs)
+    except TypeError:
+        return None
+    bound.apply_defaults()
+    return bound
+
+
+def _mark(wrapper: Callable, stock: Callable, name: str, cls: type) -> Callable:
+    wrapper.__wrapped__ = stock  # type: ignore[attr-defined]
+    wrapper.__name__ = name
+    wrapper.__qualname__ = f"{cls.__qualname__}.{name}"
+    setattr(wrapper, MARK, True)
+    return wrapper
+
+
+# The wrappers take ``*args, **kwargs`` and bind them to the stock signature, so a parameter the core
+# adds later is forwarded untouched instead of raising TypeError. A call that does not bind goes to the
+# stock method as is (it raises its own error).
+
 def _wrap_needs_rich(stock: Callable) -> Callable:
-    def _needs_rich_rendering(self, content: str) -> bool:
-        if is_active(self) and needs_rich_extra(content):
+    def _needs_rich_rendering(self, *args, **kwargs):
+        content = args[0] if args else kwargs.get("content")
+        if isinstance(content, str) and is_active(self) and needs_rich_extra(content):
             return True
-        return stock(self, content)
+        return stock(self, *args, **kwargs)
     return _needs_rich_rendering
 
 
 def _wrap_send_locked(stock: Callable) -> Callable:
-    async def _send_text_locked(self, chat_id, content, reply_to, metadata):
-        if is_active(self):
+    sig = _signature(stock)
+
+    async def _send_text_locked(self, *args, **kwargs):
+        bound = _bind(sig, (self,) + args, kwargs)
+        if bound is not None and isinstance(bound.arguments.get("content"), str) and is_active(self):
+            a = bound.arguments
             try:
-                refused = self._send_flood_cooldown_remaining(chat_id) is not None
+                refused = self._send_flood_cooldown_remaining(a.get("chat_id")) is not None
             except Exception:  # noqa: BLE001
                 refused = False
-            if not refused:  # the stock body refuses before touching the text: keep that order
-                _ensure_attrs(self)
-                content = await _prepare_both(self, content, not (metadata or {}).get("expect_edits"))
-        return await stock(self, chat_id, content, reply_to, metadata)
+            # A refused send never reaches the transport, so it must not publish; it is still redacted, which
+            # keeps a cooldown that ends between this check and the stock check from leaking a marker.
+            publish = not refused and not (a.get("metadata") or {}).get("expect_edits")
+            _ensure_attrs(self)
+            a["content"] = await _prepare_both(self, a["content"], publish)
+            return await stock(*bound.args, **bound.kwargs)
+        return await stock(self, *args, **kwargs)
     return _send_text_locked
 
 
 def _wrap_edit(stock: Callable) -> Callable:
-    async def edit_message(self, chat_id, message_id, content, *, finalize=False, metadata=None, **kwargs):
-        if is_active(self) and getattr(self, "_bot", None):
-            try:
-                skipped = (not finalize and _utf16_len(content) <= self.MAX_MESSAGE_LENGTH
-                           and self._chat_outbound_slot_remaining(chat_id) > 0)
-            except Exception:  # noqa: BLE001
-                skipped = False
-            if not skipped:  # a skipped interim edit never reaches the dd hunk either
-                _ensure_attrs(self)
-                content = await _prepare_both(self, content, finalize)
-        return await stock(self, chat_id, message_id, content, finalize=finalize, metadata=metadata, **kwargs)
+    sig = _signature(stock)
+
+    async def edit_message(self, *args, **kwargs):
+        bound = _bind(sig, (self,) + args, kwargs)
+        if (bound is not None and isinstance(bound.arguments.get("content"), str) and is_active(self)
+                and getattr(self, "_bot", None)):
+            a = bound.arguments
+            _ensure_attrs(self)
+            # Final edits publish. Interim edits only redact; doing it for the edits the stock method skips
+            # as well removes the race between our skip predicate and the stock one.
+            a["content"] = await _prepare_both(self, a["content"], bool(a.get("finalize")))
+            return await stock(*bound.args, **bound.kwargs)
+        return await stock(self, *args, **kwargs)
     return edit_message
 
 
 def _wrap_draft(stock: Callable) -> Callable:
-    async def send_draft(self, chat_id, draft_id, content, metadata=None):
-        if is_active(self):
+    sig = _signature(stock)
+
+    async def send_draft(self, *args, **kwargs):
+        bound = _bind(sig, (self,) + args, kwargs)
+        if bound is not None and isinstance(bound.arguments.get("content"), str) and is_active(self):
             _ensure_attrs(self)
-            content = await _prepare_both(self, content, False)
-        return await stock(self, chat_id, draft_id, content, metadata)
+            bound.arguments["content"] = await _prepare_both(self, bound.arguments["content"], False)
+            return await stock(*bound.args, **bound.kwargs)
+        return await stock(self, *args, **kwargs)
     return send_draft
 
 
@@ -200,39 +244,124 @@ _WRAPPERS = {
     "edit_message": _wrap_edit,
     "send_draft": _wrap_draft,
 }
+_NEEDS_BOTH_PREPARES = ("_send_text_locked", "edit_message", "send_draft")
+
+
+def _code_of(cls: type, name: str) -> Any:
+    fn = cls.__dict__.get(name)
+    while fn is not None and getattr(fn, MARK, False):  # our own wrapper: look at the stock body under it
+        fn = getattr(fn, "__wrapped__", None)
+    fn = getattr(fn, "__func__", fn)
+    return getattr(fn, "__code__", None)
+
+
+def core_patch_missing(cls: type) -> list[str]:
+    """Which parts of the local dd core hunk are absent from *cls* (empty list == the full patch is there)."""
+    missing = []
+    for name in ("_prepare_pr_lens", "_prepare_paperbanana"):
+        if name not in cls.__dict__ or getattr(cls.__dict__[name], MARK, False):
+            missing.append(f"def {name}")
+    for name in _NEEDS_BOTH_PREPARES:
+        code = _code_of(cls, name)
+        names = code.co_names if code is not None else ()
+        for prep in ("_prepare_pr_lens", "_prepare_paperbanana"):
+            if prep not in names:
+                missing.append(f"{name} calls {prep}")
+    code = _code_of(cls, "_needs_rich_rendering")
+    if not (code is not None and any(isinstance(c, str) and "PRLENS" in c for c in code.co_consts)):
+        missing.append("_needs_rich_rendering marker check")
+    code = _code_of(cls, "__init__")
+    if not (code is not None and "_pr_lens_home" in code.co_names):
+        missing.append("__init__ sets _pr_lens_home")
+    return missing
+
+
+def _core_patch_signals() -> int:
+    return 2 + 2 * len(_NEEDS_BOTH_PREPARES) + 2
+
+
+def _warn_once(key: str, message: str, *args: Any) -> None:
+    if key in _WARNED:
+        logger.debug(message, *args)
+        return
+    _WARNED.add(key)
+    logger.warning(message, *args)
+
+
+def _rollback(cls: type, journal: list) -> list[str]:
+    """Undo the journal newest-first; returns the names that could not be restored."""
+    failed = []
+    for name, prev in reversed(journal):
+        try:
+            if prev is _MISSING:
+                if name in cls.__dict__:
+                    delattr(cls, name)
+            else:
+                setattr(cls, name, prev)
+        except Exception:  # noqa: BLE001
+            failed.append(name)
+    return failed
 
 
 def install(cls: type) -> str:
-    """Wrap *cls* (the stock TelegramAdapter) once. Idempotent; never raises."""
+    """Wrap *cls* (the stock TelegramAdapter) once, all or nothing. Idempotent; never raises."""
     key = f"{cls.__module__}.{cls.__qualname__}"
+    journal: list = []
     try:
         if cls.__dict__.get(MARK):
             return STATUS.setdefault(key, "installed")
-        if "_prepare_pr_lens" in cls.__dict__:
-            STATUS[key] = "core-patch"  # the local core hunk is still in place: do nothing
+        missing = core_patch_missing(cls)
+        if not missing:
+            STATUS[key] = "core-patch"  # the whole local core hunk is still in place: do nothing
             logger.info("dd-rich-format: %s already carries the dd core patch, plugin idle", key)
             return STATUS[key]
+        partial = len(missing) < _core_patch_signals()
         problems = check_interface(cls)
         if problems:
             STATUS[key] = "incompatible: " + "; ".join(problems)
-            logger.warning("dd-rich-format: %s incompatible, stock adapter kept (%s)", key, STATUS[key])
+            _warn_once(f"{key}:incompatible", "dd-rich-format: %s incompatible, stock adapter kept (%s)", key, STATUS[key])
             return STATUS[key]
-        for name, make in _WRAPPERS.items():
-            stock = cls.__dict__.get(name) or getattr(cls, name)
-            wrapper = make(stock)
-            wrapper.__wrapped__ = stock  # type: ignore[attr-defined]
-            wrapper.__name__ = name
-            wrapper.__qualname__ = f"{cls.__qualname__}.{name}"
-            setattr(cls, name, wrapper)
-        cls._prepare_pr_lens = _prepare_pr_lens
-        cls._prepare_paperbanana = _prepare_paperbanana
-        if not hasattr(cls, "_RICH_CUSTOM_EMOJI_TAG_RE"):
-            cls._RICH_CUSTOM_EMOJI_TAG_RE = CUSTOM_EMOJI_TAG_RE
-        setattr(cls, MARK, True)
-        STATUS[key] = "installed"
+
+        def put(name: str, value: Any) -> None:
+            prev = cls.__dict__.get(name, _MISSING)
+            setattr(cls, name, value)
+            journal.append((name, prev))  # only what was really set needs undoing
+
+        try:
+            # helpers first, the class marker last: a failure anywhere leaves the journal to undo
+            for name, fn in (("_prepare_pr_lens", _prepare_pr_lens), ("_prepare_paperbanana", _prepare_paperbanana)):
+                if name not in cls.__dict__:
+                    put(name, fn)
+            if not hasattr(cls, "_RICH_CUSTOM_EMOJI_TAG_RE"):
+                put("_RICH_CUSTOM_EMOJI_TAG_RE", CUSTOM_EMOJI_TAG_RE)
+            for name, make in _WRAPPERS.items():
+                stock = cls.__dict__.get(name) or getattr(cls, name)
+                if getattr(stock, MARK, False):
+                    continue  # already wrapped by an earlier install: never wrap twice
+                put(name, _mark(make(stock), stock, name, cls))
+            put(MARK, True)
+        except Exception as exc:  # noqa: BLE001
+            failed = _rollback(cls, journal)
+            if failed:
+                STATUS[key] = f"error: install failed ({type(exc).__name__}) and rollback failed for {', '.join(failed)}"
+                logger.error("dd-rich-format: %s install failed (%s: %s) and could not restore %s; "
+                             "the class may be partially patched", key, type(exc).__name__, exc, ", ".join(failed))
+            else:
+                STATUS[key] = f"incompatible: install failed ({type(exc).__name__}: {exc}), rolled back"
+                _warn_once(f"{key}:install", "dd-rich-format: %s install failed (%s: %s); rolled back %d "
+                           "attribute(s), stock adapter kept", key, type(exc).__name__, exc, len(journal))
+            return STATUS[key]
+        if partial:
+            STATUS[key] = "installed (core partial: " + ", ".join(missing) + ")"
+            _warn_once(f"{key}:partial", "dd-rich-format: %s carries only part of the dd core patch (missing: %s); the "
+                       "plugin wrapped it on top so no PRLENS/PAPERBANANA marker can reach Telegram. "
+                       "Remove the leftover core hunks.", key, ", ".join(missing))
+        else:
+            STATUS[key] = "installed"
         logger.info("dd-rich-format: rich formatting installed on %s", key)
     except Exception as exc:  # noqa: BLE001
-        STATUS[key] = f"error: {type(exc).__name__}"
+        failed = _rollback(cls, journal)
+        STATUS[key] = f"error: {type(exc).__name__}" + (f" (rollback failed for {', '.join(failed)})" if failed else "")
         logger.warning("dd-rich-format: install failed on %s, stock adapter kept (%s)", key, type(exc).__name__)
     return STATUS[key]
 

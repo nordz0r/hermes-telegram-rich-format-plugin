@@ -165,12 +165,12 @@
  "cron": {
   "handled": {
    "fell_through": [],
-   "handler_log": "[\"j1\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n[\"j1\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n",
+   "handler_log": "[\"j1\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"{HOME}\", false]\n[\"j1\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"{HOME}\", false]\n",
    "result": null
   },
   "handled_failure": {
    "fell_through": [],
-   "handler_log": "[\"j2\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", true]\n[\"j2\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", true]\n",
+   "handler_log": "[\"j2\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"{HOME}\", true]\n[\"j2\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"{HOME}\", true]\n",
    "result": "Rich queued; Rich queued"
   },
   "missing_file": {
@@ -203,15 +203,15 @@
      "456"
     ]
    ],
-   "handler_log": "[\"j4\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n[\"j4\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n",
+   "handler_log": "[\"j4\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"{HOME}\", false]\n[\"j4\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"{HOME}\", false]\n",
    "result": null
   },
   "raises": {
    "fell_through": [],
-   "handler_log": "[\"j3\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n[\"j3\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"/tmp/ddrf-probe/home\", false]\n",
+   "handler_log": "[\"j3\", {\"platform\": \"telegram\", \"chat_id\": \"123\"}, \"cron output **bold**\", \"{HOME}\", false]\n[\"j3\", {\"platform\": \"telegram\", \"chat_id\": \"456\"}, \"cron output **bold**\", \"{HOME}\", false]\n",
    "result": "cron delivery handler failed (RuntimeError); cron delivery handler failed (RuntimeError)"
   }
  },
- "home": "/tmp/ddrf-probe/home",
+ "home": "{HOME}",
  "source": "recorded from the live dd tree (v0.23.2 ae2a81cc + local patch, adapter.py sha256 ac1e1785…) and clean v0.23.2, tools/probe.py, upload stubbed"
 }

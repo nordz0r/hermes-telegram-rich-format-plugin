@@ -7,7 +7,7 @@ import pytest
 from conftest import ENABLED, write_config
 
 
-def make_delivery_module(*, core_patched=False, rename_locals=False):
+def make_delivery_module(*, core_patched=False, rename_locals=False, moved_loop=False):
     """A ``cron.scheduler_delivery`` stand-in with the stock per-target loop shape."""
     mod = types.ModuleType("cron.scheduler_delivery")
     mod.fell_through = []
@@ -20,7 +20,20 @@ def make_delivery_module(*, core_patched=False, rename_locals=False):
         mod.fell_through.append(target["chat_id"])
         return None
 
-    if rename_locals:
+    if moved_loop:
+        def _deliver_targets(mod, job, adapters, loop):
+            delivery_errors = []
+            for target in mod.targets:
+                mod._prepare_target_delivery(job, target, adapters=adapters, loop=loop, config=None,
+                                             notify_delivery=False, mirror_enabled=False, mirror_text="",
+                                             delivery_errors=delivery_errors)
+            return delivery_errors
+
+        def _deliver_result(job, content, adapters=None, loop=None, *, for_failure=False):
+            user_cfg = mod.load_config()
+            return "; ".join(_deliver_targets(mod, job, adapters, loop)) or None
+        mod._deliver_targets = _deliver_targets
+    elif rename_locals:
         def _deliver_result(job, text, adapters=None, loop=None, *, for_failure=False):
             cfg = mod.load_config()
             delivery_errors = []
@@ -142,3 +155,53 @@ def test_install_is_idempotent(delivery):
     wrapped = mod._prepare_target_delivery
     assert cron_patch.install() == "installed"
     assert mod._prepare_target_delivery is wrapped
+
+
+def test_install_refuses_when_deliver_result_no_longer_calls_the_hooked_function(delivery, caplog):
+    with caplog.at_level("WARNING"):
+        mod, status = delivery(moved_loop=True)
+    assert status.startswith("incompatible: _deliver_result no longer calls")
+    assert "cron handler off" in caplog.text
+    assert not hasattr(mod._prepare_target_delivery, "__wrapped__")
+
+
+def test_unknown_caller_is_warned_once_and_gets_stock_delivery(delivery, tmp_path, caplog):
+    mod, status = delivery()
+    assert status == "installed"
+    handler = tmp_path / "handler.py"
+    handler.write_text(HANDLER)
+    mod.load_config = lambda: {"cron": {"delivery_handler": str(handler)}}
+
+    def retry_worker():  # a caller the plugin does not know
+        mod._prepare_target_delivery({"id": "t"}, {"chat_id": "9"}, delivery_errors=[])
+    with caplog.at_level("WARNING"):
+        retry_worker()
+        retry_worker()
+    assert mod.fell_through == ["9", "9"]
+    assert caplog.text.count("called from retry_worker") == 1
+    assert "NOT run" in caplog.text
+
+
+def test_unknown_caller_is_silent_in_a_profile_without_the_plugin(delivery, home, caplog):
+    mod, _ = delivery()
+    write_config(home, "plugins:\n  enabled: []\n")
+
+    def other():
+        mod._prepare_target_delivery({"id": "t"}, {"chat_id": "9"}, delivery_errors=[])
+    with caplog.at_level("WARNING"):
+        other()
+    assert caplog.text == ""
+
+
+def test_decorated_deliver_result_is_still_recognised(delivery, monkeypatch):
+    import functools
+    mod = make_delivery_module()
+    inner = mod._deliver_result
+    mod._deliver_result = functools.wraps(inner)(lambda *a, **k: inner(*a, **k))
+    pkg = types.ModuleType("cron")
+    pkg.__path__ = []
+    pkg.scheduler_delivery = mod
+    monkeypatch.setitem(sys.modules, "cron", pkg)
+    monkeypatch.setitem(sys.modules, "cron.scheduler_delivery", mod)
+    from dd_rich_format import cron_patch
+    assert cron_patch.install() == "installed"

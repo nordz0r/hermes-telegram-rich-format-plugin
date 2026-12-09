@@ -72,3 +72,14 @@ def home(tmp_path, monkeypatch):
     profile.clear_cache()
     yield h
     profile.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_plugin_state():
+    """STATUS and the warn-once memory are process-wide; every test starts clean."""
+    from dd_rich_format import cron_patch, telegram_patch
+    for mod in (telegram_patch, cron_patch):
+        mod.STATUS.clear()
+    telegram_patch._WARNED.clear()
+    cron_patch._WARNED.clear()
+    yield

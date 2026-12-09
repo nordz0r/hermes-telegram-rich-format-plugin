@@ -10,6 +10,7 @@ calling ``_deliver_result`` frame. Unknown caller or missing locals -> the stock
 """
 from __future__ import annotations
 
+import inspect
 import logging
 import sys
 from typing import Any, Callable
@@ -19,7 +20,28 @@ logger = logging.getLogger(__name__)
 MARK = "_dd_rich_format"
 FEATURE = "cron_delivery_handler"
 STATUS: dict[str, str] = {}
+_WARNED: set[str] = set()
 _REQUIRED_LOCALS = ("content", "user_cfg", "for_failure")
+
+
+def _warn_once(key: str, message: str, *args: Any) -> None:
+    if key in _WARNED:
+        return
+    _WARNED.add(key)
+    logger.warning(message, *args)
+
+
+def _code(fn: Callable) -> Any:
+    try:
+        return getattr(inspect.unwrap(fn), "__code__", None)
+    except ValueError:
+        return getattr(fn, "__code__", None)
+
+
+def calls_prepare(deliver_result: Callable) -> bool:
+    """``_deliver_result`` still names ``_prepare_target_delivery`` (the call the plugin hooks)."""
+    code = _code(deliver_result)
+    return bool(code and "_prepare_target_delivery" in code.co_names)
 
 
 def core_has_handler(deliver_result: Callable) -> bool:
@@ -59,18 +81,26 @@ def _profile_on() -> bool:
 
 
 def make_wrapper(module: Any, stock: Callable) -> Callable:
+    deliver_code = _code(module._deliver_result)
+
     def _prepare_target_delivery(job, target, *args: Any, **kwargs: Any):
         caller = sys._getframe(1)
-        if caller.f_code.co_name == "_deliver_result" and _profile_on():
+        known = caller.f_code.co_name == "_deliver_result" or caller.f_code is deliver_code
+        if not known and _profile_on():
+            where = f"{caller.f_code.co_name} ({caller.f_code.co_filename}:{caller.f_lineno})"
+            _warn_once(f"caller:{caller.f_code.co_name}",
+                       "dd-rich-format: _prepare_target_delivery called from %s, not from _deliver_result; the cron "
+                       "delivery handler is NOT run for this call (stock delivery). Update the plugin.", where)
+        if known and _profile_on():
             local = caller.f_locals
             delivery_errors = kwargs.get("delivery_errors")
             if all(k in local for k in _REQUIRED_LOCALS) and isinstance(delivery_errors, list):
                 if run_handler(job, target, local["content"], local["user_cfg"], bool(local["for_failure"]),
                                delivery_errors, module._note_target_error):
                     return None  # caller: ``if t is None: continue``
-            elif not STATUS.get("frame_warned"):
-                STATUS["frame_warned"] = "1"
-                logger.warning("dd-rich-format: _deliver_result locals changed, cron handler skipped (stock delivery)")
+            else:
+                _warn_once("locals", "dd-rich-format: _deliver_result locals changed, cron handler skipped "
+                                     "(stock delivery)")
         return stock(job, target, *args, **kwargs)
     return _prepare_target_delivery
 
@@ -93,6 +123,10 @@ def install() -> str:
         if core_has_handler(module._deliver_result):
             STATUS["cron"] = "core-patch"
             logger.info("dd-rich-format: core still has cron.delivery_handler, plugin idle for cron")
+            return STATUS["cron"]
+        if not calls_prepare(module._deliver_result):
+            STATUS["cron"] = "incompatible: _deliver_result no longer calls _prepare_target_delivery"
+            logger.warning("dd-rich-format: %s, cron handler off (stock delivery)", STATUS["cron"])
             return STATUS["cron"]
         wrapper = make_wrapper(module, stock)
         setattr(wrapper, MARK, True)
