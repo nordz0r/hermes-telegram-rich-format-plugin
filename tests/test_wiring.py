@@ -10,7 +10,7 @@ EMOJI = '<tg-emoji emoji-id="5368324170671202286">👍</tg-emoji>'
 
 
 def test_install_is_idempotent(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     assert telegram_patch.install(cls) == "installed"
     wrapped = cls._send_text_locked
@@ -19,7 +19,7 @@ def test_install_is_idempotent(home):
 
 
 def test_core_patch_still_present_means_idle(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class(core_patched=True)
     assert telegram_patch.core_patch_missing(cls) == []
     stock = cls.__dict__["_needs_rich_rendering"]
@@ -29,21 +29,21 @@ def test_core_patch_still_present_means_idle(home):
 
 @pytest.mark.parametrize("missing", ["_send_text_locked", "send_draft", "_send_flood_cooldown_remaining"])
 def test_changed_core_keeps_the_stock_adapter(home, missing):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class(drop=(missing,))
     assert telegram_patch.install(cls).startswith("incompatible")
     assert not hasattr(cls, "_prepare_pr_lens")
 
 
 def test_sync_send_on_new_core_is_incompatible(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     cls._send_text_locked = lambda self, chat_id, content, reply_to, metadata: None
     assert "not async" in telegram_patch.install(cls)
 
 
 def test_profile_without_the_plugin_gets_stock_behaviour(home, tmp_path):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     other = tmp_path / "other"
@@ -53,21 +53,21 @@ def test_profile_without_the_plugin_gets_stock_behaviour(home, tmp_path):
 
 
 def test_disable_in_config_is_live_without_restart(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     a = cls(home)
     assert a._needs_rich_rendering(EMOJI) is True
-    write_config(home, ENABLED + "  disabled: [dd-rich-format]\n")
+    write_config(home, ENABLED + "  disabled: [telegram-rich-replies]\n")
     assert a._needs_rich_rendering(EMOJI) is False
-    write_config(home, ENABLED + "  entries:\n    dd-rich-format:\n      settings:\n        telegram: false\n")
+    write_config(home, ENABLED + "  entries:\n    telegram-rich-replies:\n      settings:\n        telegram: false\n")
     assert a._needs_rich_rendering(EMOJI) is False
     write_config(home, ENABLED)
     assert a._needs_rich_rendering(EMOJI) is True
 
 
 def test_broken_config_fails_closed(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     write_config(home, "plugins: [unclosed\n")
@@ -76,7 +76,7 @@ def test_broken_config_fails_closed(home):
 
 def test_inactive_profile_never_publishes_a_marker(home, tmp_path):
     """telegram-rich calls _prepare_pr_lens directly; a profile without the plugin only redacts."""
-    from dd_rich_format import aliases, telegram_patch
+    from telegram_rich_replies import aliases, telegram_patch
     aliases.ensure()
     cls = make_adapter_class()
     telegram_patch.install(cls)
@@ -86,8 +86,39 @@ def test_inactive_profile_never_publishes_a_marker(home, tmp_path):
     assert "PRLENS" not in out and "/tmp/a.gif" not in out
 
 
+def test_plain_rich_opt_out_and_profile_boundary(home, tmp_path):
+    from telegram_rich_replies import telegram_patch
+    cls = make_adapter_class()
+    telegram_patch.install(cls)
+    a = cls(home)
+    assert a._needs_rich_rendering('plain')
+    assert not cls(tmp_path / 'disabled')._needs_rich_rendering('plain')
+    write_config(home, ENABLED + '  entries:\n    telegram-rich-replies:\n      settings: {rich_all: false}\n')
+    assert not a._needs_rich_rendering('plain')
+    assert a._needs_rich_rendering(EMOJI)
+
+
+def test_publication_requires_explicit_consent(home, monkeypatch):
+    from telegram_rich_replies import aliases, telegram_patch
+    aliases.ensure()
+    from gateway import pr_lens_publish
+    calls = []
+    monkeypatch.setattr(pr_lens_publish, 'prepare_pr_lens', lambda *args, **kw: calls.append(kw) or 'posted')
+    cls = make_adapter_class()
+    telegram_patch.install(cls)
+    a = cls(home)
+    marker = 'PRLENS:/tmp/sensitive.gif'
+    assert '/tmp/' not in asyncio.run(a._prepare_pr_lens(marker))
+    write_config(home, ENABLED + '  entries:\n    telegram-rich-replies:\n      settings: {publish_media: true}\n')
+    asyncio.run(a._send_text_locked('1', marker, None, {'_interim_send': True}))
+    assert not calls
+    a.config.extra['pr_lens_publish'] = False
+    assert '/tmp/' not in asyncio.run(a._prepare_pr_lens(marker))
+    assert not calls
+
+
 def test_flood_refusal_does_not_touch_the_text(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     a = cls(home)
@@ -99,7 +130,7 @@ def test_flood_refusal_does_not_touch_the_text(home):
 
 
 def test_skipped_interim_edit_is_redacted_not_published(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     a = cls(home)
@@ -112,7 +143,7 @@ def test_skipped_interim_edit_is_redacted_not_published(home):
 
 def test_composes_under_a_telegram_rich_style_subclass(home):
     """telegram-rich swaps the instance class to Rich<cls>(mixin, cls); our wrappers sit on cls."""
-    from dd_rich_format import aliases, telegram_patch
+    from telegram_rich_replies import aliases, telegram_patch
     aliases.ensure()
     cls = make_adapter_class()
 
@@ -133,15 +164,15 @@ def test_composes_under_a_telegram_rich_style_subclass(home):
 
 
 def test_register_survives_a_host_without_gateway_registry(home):
-    import dd_rich_format
-    dd_rich_format.register(type("Ctx", (), {"get_config": lambda self, k, d=None: d})())
-    assert "cron" in dd_rich_format.status()
+    import telegram_rich_replies
+    telegram_rich_replies.register(type("Ctx", (), {"get_config": lambda self, k, d=None: d})())
+    assert "cron" in telegram_rich_replies.status()
 
 
 # --- B1: transparent wrappers -------------------------------------------------------------------
 
 def test_new_core_parameter_is_forwarded_not_a_type_error(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class(extra_param=True)
     assert telegram_patch.install(cls) == "installed"
     a = cls(home)
@@ -158,7 +189,7 @@ def test_new_core_parameter_is_forwarded_not_a_type_error(home):
 
 
 def test_wrappers_accept_keyword_calls_and_unknown_kwargs_reach_the_stock_error(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     a = cls(home)
@@ -172,7 +203,7 @@ def test_wrappers_accept_keyword_calls_and_unknown_kwargs_reach_the_stock_error(
 
 def test_wrappers_keep_async_and_sync_kinds(home):
     import inspect
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     assert not inspect.iscoroutinefunction(cls._needs_rich_rendering)
@@ -189,7 +220,7 @@ def _snapshot(cls):
 @pytest.mark.parametrize("refused", ["_send_text_locked", "send_draft", "_dd_rich_format", "edit_message",
                                      "_needs_rich_rendering", "_prepare_paperbanana"])
 def test_failed_setattr_rolls_back_everything(home, refused, caplog):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class(refuse=(refused,))
     before = _snapshot(cls)
     with caplog.at_level("WARNING"):
@@ -205,7 +236,7 @@ def test_failed_setattr_rolls_back_everything(home, refused, caplog):
 
 
 def test_rollback_that_fails_is_reported_honestly(home, caplog):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class(refuse=("send_draft",), refuse_del=("_prepare_pr_lens",))
     with caplog.at_level("WARNING"):
         status = telegram_patch.install(cls)
@@ -214,7 +245,7 @@ def test_rollback_that_fails_is_reported_honestly(home, caplog):
 
 
 def test_install_twice_wraps_once(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     stock = {n: cls.__dict__[n] for n in telegram_patch._WRAPPERS}
     assert telegram_patch.install(cls) == "installed"
@@ -228,7 +259,7 @@ def test_install_twice_wraps_once(home):
 def test_install_without_the_class_marker_still_never_wraps_twice(home):
     """The class marker is set last; if it is missing (an earlier run died or it was cleared), the
     marker on each wrapper still stops a second layer."""
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     stock = {n: cls.__dict__[n] for n in telegram_patch._WRAPPERS}
     telegram_patch.install(cls)
@@ -251,7 +282,7 @@ PARTS = ["init", "rich", "send", "edit", "draft", "def_pr_lens", "def_paperbanan
 def test_partial_core_patch_is_loud_and_covered(home, missing, caplog):
     """One hunk missing from an otherwise patched core: the plugin wraps on top (the marker must never
     reach Telegram), says so at WARNING level, and reports a distinct status."""
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class(core_patched=True, core_missing=(missing,))
     assert telegram_patch.core_patch_missing(cls)
     with caplog.at_level("WARNING"):
@@ -270,7 +301,7 @@ def test_partial_core_patch_is_loud_and_covered(home, missing, caplog):
 
 
 def test_partial_core_patch_keeps_the_core_helper_it_has(home):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class(core_patched=True, core_missing=("send",))
     core_fn = cls.__dict__["_prepare_pr_lens"]
     telegram_patch.install(cls)
@@ -279,7 +310,7 @@ def test_partial_core_patch_keeps_the_core_helper_it_has(home):
 
 
 def test_stock_class_has_every_part_missing_and_installs_clean(home, caplog):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     assert len(telegram_patch.core_patch_missing(cls)) == telegram_patch._core_patch_signals()
     with caplog.at_level("WARNING"):

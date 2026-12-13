@@ -3,7 +3,7 @@ import sys
 
 
 def test_plugin_serves_missing_helpers_under_gateway_names():
-    from dd_rich_format import aliases
+    from telegram_rich_replies import aliases
     result = aliases.ensure()
     assert set(result) == set(aliases.MODULES)
     assert all(v in ("plugin", "core") for v in result.values())
@@ -14,6 +14,6 @@ def test_plugin_serves_missing_helpers_under_gateway_names():
 
 
 def test_second_call_reports_core():
-    from dd_rich_format import aliases
+    from telegram_rich_replies import aliases
     aliases.ensure()
     assert set(aliases.ensure().values()) == {"core"}

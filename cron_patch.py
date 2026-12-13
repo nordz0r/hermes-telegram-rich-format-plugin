@@ -4,15 +4,15 @@ Moves the local hunk of ``cron/scheduler_delivery.py::_deliver_result`` into a p
 runs once per target, right before ``_prepare_target_delivery``; when the handler reports the target
 as handled, the target is skipped (errors are noted, never retried on another transport).
 
-Hermes has no cron-delivery hook, so the plugin wraps ``_prepare_target_delivery`` (looked up as a
-module global by ``_deliver_result``) and reads ``content``/``for_failure``/``user_cfg`` from the
-calling ``_deliver_result`` frame. Unknown caller or missing locals -> the stock path, unchanged.
+Bind one delivery context per call, before Hermes enters its own target loop. Nested jobs
+restore the outer context and unrelated callers keep stock delivery.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
+from functools import wraps
 import inspect
 import logging
-import sys
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ MARK = "_dd_rich_format"
 FEATURE = "cron_delivery_handler"
 STATUS: dict[str, str] = {}
 _WARNED: set[str] = set()
-_REQUIRED_LOCALS = ("content", "user_cfg", "for_failure")
+_delivery = ContextVar('telegram_rich_replies_delivery', default=None)
 
 
 def _warn_once(key: str, message: str, *args: Any) -> None:
@@ -46,14 +46,15 @@ def calls_prepare(deliver_result: Callable) -> bool:
 
 def core_has_handler(deliver_result: Callable) -> bool:
     """True when ``_deliver_result`` still carries the local core hunk (never run the handler twice)."""
-    code = getattr(deliver_result, "__code__", None)
+    code = _code(deliver_result)
     return bool(code and "delivery_handler" in code.co_consts)
 
 
 def run_handler(job: dict, target: dict, content: Any, user_cfg: Any, for_failure: bool,
                 delivery_errors: list, note_error: Callable) -> bool:
     """The dd hunk, verbatim in behaviour. Returns True when the target was handled."""
-    handler_path = (user_cfg or {}).get("cron", {}).get("delivery_handler")
+    cron = user_cfg.get('cron') if isinstance(user_cfg, dict) else None
+    handler_path = cron.get('delivery_handler') if isinstance(cron, dict) else None
     if not handler_path:
         return False
     try:
@@ -80,27 +81,43 @@ def _profile_on() -> bool:
         return False
 
 
-def make_wrapper(module: Any, stock: Callable) -> Callable:
-    deliver_code = _code(module._deliver_result)
+def _bind_delivery(module: Any, deliver: Callable) -> Callable:
+    signature = inspect.signature(deliver)
+    if not {'job', 'content', 'for_failure'} <= signature.parameters.keys():
+        raise ValueError('unsupported cron delivery signature')
 
+    @wraps(deliver)
+    def scoped(*args, **kwargs):
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        values = bound.arguments
+        token = _delivery.set((values['job'], values['content'], values['for_failure']))
+        try:
+            return deliver(*args, **kwargs)
+        finally:
+            _delivery.reset(token)
+    return scoped
+
+
+def make_wrapper(module: Any, stock: Callable) -> Callable:
+    @wraps(stock)
     def _prepare_target_delivery(job, target, *args: Any, **kwargs: Any):
-        caller = sys._getframe(1)
-        known = caller.f_code.co_name == "_deliver_result" or caller.f_code is deliver_code
-        if not known and _profile_on():
-            where = f"{caller.f_code.co_name} ({caller.f_code.co_filename}:{caller.f_lineno})"
-            _warn_once(f"caller:{caller.f_code.co_name}",
-                       "dd-rich-format: _prepare_target_delivery called from %s, not from _deliver_result; the cron "
-                       "delivery handler is NOT run for this call (stock delivery). Update the plugin.", where)
-        if known and _profile_on():
-            local = caller.f_locals
-            delivery_errors = kwargs.get("delivery_errors")
-            if all(k in local for k in _REQUIRED_LOCALS) and isinstance(delivery_errors, list):
-                if run_handler(job, target, local["content"], local["user_cfg"], bool(local["for_failure"]),
-                               delivery_errors, module._note_target_error):
-                    return None  # caller: ``if t is None: continue``
-            else:
-                _warn_once("locals", "dd-rich-format: _deliver_result locals changed, cron handler skipped "
-                                     "(stock delivery)")
+        if not _profile_on():
+            return stock(job, target, *args, **kwargs)
+        scope = _delivery.get()
+        if scope is None or scope[0] is not job:
+            _warn_once('scope', 'No matching cron job context; using stock delivery')
+            return stock(job, target, *args, **kwargs)
+        errors = kwargs['delivery_errors']
+        _, content, failure = scope
+        try:
+            cfg = module._sched.load_config()
+            content = module._redact_cron_payload(content, 'delivery content')
+        except Exception as exc:
+            module._note_target_error(job, f'cron policy unavailable ({type(exc).__name__})', errors)
+            return None
+        if run_handler(job, target, content, cfg, failure, errors, module._note_target_error):
+            return None
         return stock(job, target, *args, **kwargs)
     return _prepare_target_delivery
 
@@ -116,25 +133,33 @@ def install() -> str:
         stock = getattr(module, "_prepare_target_delivery", None)
         if stock is None or not hasattr(module, "_deliver_result") or not hasattr(module, "_note_target_error"):
             STATUS["cron"] = "incompatible: cron.scheduler_delivery shape changed"
-            logger.warning("dd-rich-format: %s, cron handler off", STATUS["cron"])
+            logger.warning("telegram-rich-replies: %s, cron handler off", STATUS["cron"])
             return STATUS["cron"]
         if getattr(stock, MARK, False):
             return STATUS.setdefault("cron", "installed")
         if core_has_handler(module._deliver_result):
             STATUS["cron"] = "core-patch"
-            logger.info("dd-rich-format: core still has cron.delivery_handler, plugin idle for cron")
+            logger.info("telegram-rich-replies: core still has cron.delivery_handler, plugin idle for cron")
             return STATUS["cron"]
         if not calls_prepare(module._deliver_result):
             STATUS["cron"] = "incompatible: _deliver_result no longer calls _prepare_target_delivery"
-            logger.warning("dd-rich-format: %s, cron handler off (stock delivery)", STATUS["cron"])
+            logger.warning("telegram-rich-replies: %s, cron handler off (stock delivery)", STATUS["cron"])
             return STATUS["cron"]
+        deliver = module._deliver_result
+        scoped = _bind_delivery(module, deliver)
         wrapper = make_wrapper(module, stock)
         setattr(wrapper, MARK, True)
-        wrapper.__wrapped__ = stock  # type: ignore[attr-defined]
+        # scheduler imports this function by value. Update only its original binding.
+        scheduler = module._sched
+        if not callable(module._redact_cron_payload) or not callable(scheduler.load_config):
+            raise ValueError('unsupported cron policy interface')
+        if getattr(scheduler, '_deliver_result', None) is deliver:
+            scheduler._deliver_result = scoped
+        module._deliver_result = scoped
         module._prepare_target_delivery = wrapper
         STATUS["cron"] = "installed"
-        logger.info("dd-rich-format: cron.delivery_handler installed")
+        logger.info("telegram-rich-replies: cron.delivery_handler installed")
     except Exception as exc:  # noqa: BLE001
         STATUS["cron"] = f"error: {type(exc).__name__}"
-        logger.warning("dd-rich-format: cron install failed (%s)", type(exc).__name__)
+        logger.warning("telegram-rich-replies: cron install failed (%s)", type(exc).__name__)
     return STATUS["cron"]

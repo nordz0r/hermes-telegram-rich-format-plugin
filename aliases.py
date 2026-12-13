@@ -52,5 +52,5 @@ def ensure() -> dict[str, str]:
         except Exception as exc:  # noqa: BLE001
             sys.modules.pop(full, None)
             result[name] = f"error:{type(exc).__name__}"
-            logger.warning("dd-rich-format: could not provide gateway.%s (%s)", name, type(exc).__name__)
+            logger.warning("telegram-rich-replies: could not provide gateway.%s (%s)", name, type(exc).__name__)
     return result

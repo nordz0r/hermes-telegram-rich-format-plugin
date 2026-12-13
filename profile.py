@@ -14,9 +14,9 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-PLUGIN_NAME = "dd-rich-format"
+PLUGIN_NAME = "telegram-rich-replies"
 
-_cache: dict[str, tuple[int, dict]] = {}
+_cache: dict[str, tuple[tuple[int, ...], dict]] = {}
 _lock = threading.Lock()
 
 
@@ -42,23 +42,24 @@ def _read(home: Path) -> dict:
     """Parsed config.yaml of *home*; {} when missing or unreadable (fail closed)."""
     path = home / "config.yaml"
     try:
-        mtime = path.stat().st_mtime_ns
+        st = path.stat()
+        stamp = st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
     except OSError:
         return {}
     key = str(path)
     with _lock:
         hit = _cache.get(key)
-        if hit and hit[0] == mtime:
+        if hit and hit[0] == stamp:
             return hit[1]
     try:
         data = _safe_load(path.read_text(encoding="utf-8")) or {}
         if not isinstance(data, dict):
             data = {}
     except Exception as exc:  # noqa: BLE001
-        logger.debug("dd-rich-format: config unreadable for %s (%s)", home, type(exc).__name__)
+        logger.debug("telegram-rich-replies: config unreadable for %s (%s)", home, type(exc).__name__)
         data = {}
     with _lock:
-        _cache[key] = (mtime, data)
+        _cache[key] = (stamp, data)
     return data
 
 
@@ -79,7 +80,13 @@ def settings_of(home: Optional[os.PathLike]) -> Optional[dict]:
 def feature_on(home: Optional[os.PathLike], feature: str) -> bool:
     """True when the plugin is enabled for *home* and ``settings.<feature>`` is not false."""
     found = settings_of(home)
-    return found is not None and found.get(feature, True) is not False
+    return found is not None and found.get(feature, True) is True
+
+
+def publication_enabled(home: Optional[os.PathLike]) -> bool:
+    settings = settings_of(home)
+    return (settings is not None and settings.get('telegram', True) is True
+            and settings.get('publish_media') is True)
 
 
 def clear_cache() -> None:
