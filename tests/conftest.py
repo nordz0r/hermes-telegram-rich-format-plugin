@@ -1,4 +1,4 @@
-"""Load the repo root as the package ``dd_rich_format`` and provide a minimal Hermes surface.
+"""Load the repo root as the package ``telegram_rich_replies`` and provide a minimal Hermes surface.
 
 CI has no Hermes checkout. The fakes below expose only what the plugin touches: an empty
 ``gateway`` package (so the plugin must serve the PR Lens helpers itself), ``gateway.platforms.base``
@@ -37,12 +37,12 @@ def _install_fakes():
 
 
 def _load():
-    if "dd_rich_format" in sys.modules:
-        return sys.modules["dd_rich_format"]
+    if "telegram_rich_replies" in sys.modules:
+        return sys.modules["telegram_rich_replies"]
     spec = importlib.util.spec_from_file_location(
-        "dd_rich_format", ROOT / "__init__.py", submodule_search_locations=[str(ROOT)])
+        "telegram_rich_replies", ROOT / "__init__.py", submodule_search_locations=[str(ROOT)])
     module = importlib.util.module_from_spec(spec)
-    sys.modules["dd_rich_format"] = module
+    sys.modules["telegram_rich_replies"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -60,7 +60,7 @@ def write_config(home: pathlib.Path, text: str) -> None:
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
 
 
-ENABLED = "plugins:\n  enabled: [dd-rich-format]\n"
+ENABLED = "plugins:\n  enabled: [telegram-rich-replies]\n"
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def home(tmp_path, monkeypatch):
     h = tmp_path / "home"
     write_config(h, ENABLED)
     monkeypatch.setenv("HERMES_HOME", str(h))
-    from dd_rich_format import profile
+    from telegram_rich_replies import profile
     profile.clear_cache()
     yield h
     profile.clear_cache()
@@ -77,7 +77,7 @@ def home(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def _fresh_plugin_state():
     """STATUS and the warn-once memory are process-wide; every test starts clean."""
-    from dd_rich_format import cron_patch, telegram_patch
+    from telegram_rich_replies import cron_patch, telegram_patch
     for mod in (telegram_patch, cron_patch):
         mod.STATUS.clear()
     telegram_patch._WARNED.clear()

@@ -34,13 +34,15 @@ def setup_home() -> None:
     (HOME / "cache" / "scratch").mkdir(parents=True)
     for f in (TOOLS / "media").iterdir():
         shutil.copy(f, HOME / "cache" / "scratch" / f.name)
-    (HOME / "config.yaml").write_text("plugins:\n  enabled: [dd-rich-format]\n", encoding="utf-8")
+    (HOME / 'config.yaml').write_text('plugins:\n  enabled: [telegram-rich-replies]\n  entries:\n'
+                                      '    telegram-rich-replies:\n      settings: {rich_all: false, publish_media: true}\n',
+                                      encoding='utf-8')
     os.environ["HERMES_HOME"] = str(HOME)
 
 
 def load_plugin(plugin_dir: Path):
     spec = importlib.util.spec_from_file_location(
-        "hermes_plugins.dd_rich_format", plugin_dir / "__init__.py", submodule_search_locations=[str(plugin_dir)])
+        "hermes_plugins.telegram_rich_replies", plugin_dir / "__init__.py", submodule_search_locations=[str(plugin_dir)])
     sys.modules.setdefault("hermes_plugins", type(sys)("hermes_plugins"))
     sys.modules["hermes_plugins"].__path__ = []
     mod = importlib.util.module_from_spec(spec)
@@ -151,7 +153,7 @@ async def run(tree: Path, plugin_dir: Path | None) -> dict:
             result[bucket][key] = await _p._prepare_paperbanana(text, publish=publish)
         _a = make()
         if os.environ.get("DDRF_DEBUG"):
-            from hermes_plugins.dd_rich_format import telegram_patch as _tp, profile as _pf
+            from hermes_plugins.telegram_rich_replies import telegram_patch as _tp, profile as _pf
             print("DBG", key, _a._update_receipt_dir, _tp.is_active(_a), _pf._read(Path(_a._update_receipt_dir)))
         result["rich"][key] = _a._needs_rich_rendering(content)
         for bucket, coro in (
@@ -212,7 +214,7 @@ def cron_cases() -> dict:
             fell_through.append([job["id"], target["chat_id"]])
             return None
         if getattr(orig_prepare, "__wrapped__", None) is not None:  # plugin wrapper present: wrap its stock
-            from hermes_plugins.dd_rich_format import cron_patch
+            from hermes_plugins.telegram_rich_replies import cron_patch
             delivery._prepare_target_delivery = cron_patch.make_wrapper(delivery, recording)
         else:
             delivery._prepare_target_delivery = recording

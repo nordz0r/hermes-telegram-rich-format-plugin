@@ -29,10 +29,10 @@ def dd_home(monkeypatch, tmp_path):
     for f in MEDIA.iterdir():
         shutil.copy(f, HOME / "cache" / "scratch" / f.name)
     from conftest import ENABLED, write_config
-    write_config(HOME, ENABLED)
+    write_config(HOME, ENABLED + '  entries:\n    telegram-rich-replies:\n      settings: {rich_all: false, publish_media: true}\n')
     monkeypatch.setenv("HERMES_HOME", str(HOME))
-    import dd_rich_format
-    from dd_rich_format import aliases, profile
+    import telegram_rich_replies
+    from telegram_rich_replies import aliases, profile
     aliases.ensure()
     import gateway.paperbanana_publish as pbp
     import gateway.pr_lens_publish as plp
@@ -54,7 +54,7 @@ def _reset_cache(home):
 
 @pytest.mark.parametrize("key", CASES)
 def test_rich_decision_matches_patch(dd_home, key):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     assert telegram_patch.install(cls) == "installed"
     assert cls(dd_home)._needs_rich_rendering(_content(dd_home, key)) is GOLDEN["cases"][key]["rich_patched"]
@@ -63,7 +63,7 @@ def test_rich_decision_matches_patch(dd_home, key):
 @pytest.mark.parametrize("publish", [True, False], ids=["final", "preview"])
 @pytest.mark.parametrize("key", CASES)
 def test_prepared_text_matches_patch(dd_home, key, publish):
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     a = cls(dd_home)
@@ -80,7 +80,7 @@ def test_prepared_text_matches_patch(dd_home, key, publish):
 def test_send_edit_draft_hand_the_patched_text_to_the_transport(dd_home, key):
     """The dd hunk prepares send (publish unless expect_edits), final edit (publish), interim edit and
     draft (redact only). The text the stock transport receives must be the golden bytes."""
-    from dd_rich_format import telegram_patch
+    from telegram_rich_replies import telegram_patch
     cls = make_adapter_class()
     telegram_patch.install(cls)
     case = GOLDEN["cases"][key]

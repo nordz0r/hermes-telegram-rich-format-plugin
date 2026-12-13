@@ -19,6 +19,7 @@ import inspect
 import logging
 import re
 import sys
+from pathlib import Path
 from typing import Any, Callable, Optional
 
 from . import profile
@@ -113,7 +114,9 @@ async def _prepare(adapter: Any, content: str, *, publish: bool, word: str, modu
     if not hasattr(adapter, "_pr_lens_home") and is_active(adapter):
         _ensure_attrs(adapter)  # callers other than our wrappers (telegram-rich) reach here first
     home = getattr(adapter, "_pr_lens_home", None)
-    if not publish or home is None:
+    extra = getattr(getattr(adapter, 'config', None), 'extra', None) or {}
+    if (not publish or home is None or not profile.publication_enabled(home)
+            or extra.get('pr_lens_publish', True) is not True):
         return _redact(module_name, redact_name, content)
     try:
         from gateway.platforms.base import gateway_trust_env, resolve_proxy_url
@@ -181,8 +184,11 @@ def _mark(wrapper: Callable, stock: Callable, name: str, cls: type) -> Callable:
 def _wrap_needs_rich(stock: Callable) -> Callable:
     def _needs_rich_rendering(self, *args, **kwargs):
         content = args[0] if args else kwargs.get("content")
-        if isinstance(content, str) and is_active(self) and needs_rich_extra(content):
-            return True
+        if isinstance(content, str) and not hasattr(self, '_tr_owner_home'):
+            settings = profile.settings_of(_home(self))
+            if settings is not None and settings.get('telegram', True) is True:
+                if needs_rich_extra(content) or (content.strip() and settings.get('rich_all', True) is True):
+                    return True
         return stock(self, *args, **kwargs)
     return _needs_rich_rendering
 
@@ -191,6 +197,8 @@ def _wrap_send_locked(stock: Callable) -> Callable:
     sig = _signature(stock)
 
     async def _send_text_locked(self, *args, **kwargs):
+        if hasattr(self, '_tr_owner_home'):
+            return await stock(self, *args, **kwargs)
         bound = _bind(sig, (self,) + args, kwargs)
         if bound is not None and isinstance(bound.arguments.get("content"), str) and is_active(self):
             a = bound.arguments
@@ -200,7 +208,8 @@ def _wrap_send_locked(stock: Callable) -> Callable:
                 refused = False
             # A refused send never reaches the transport, so it must not publish; it is still redacted, which
             # keeps a cooldown that ends between this check and the stock check from leaking a marker.
-            publish = not refused and not (a.get("metadata") or {}).get("expect_edits")
+            md = a.get('metadata') or {}
+            publish = not refused and not (md.get('expect_edits') or md.get('_interim_send'))
             _ensure_attrs(self)
             a["content"] = await _prepare_both(self, a["content"], publish)
             return await stock(*bound.args, **bound.kwargs)
@@ -212,6 +221,8 @@ def _wrap_edit(stock: Callable) -> Callable:
     sig = _signature(stock)
 
     async def edit_message(self, *args, **kwargs):
+        if hasattr(self, '_tr_owner_home'):
+            return await stock(self, *args, **kwargs)
         bound = _bind(sig, (self,) + args, kwargs)
         if (bound is not None and isinstance(bound.arguments.get("content"), str) and is_active(self)
                 and getattr(self, "_bot", None)):
@@ -229,6 +240,8 @@ def _wrap_draft(stock: Callable) -> Callable:
     sig = _signature(stock)
 
     async def send_draft(self, *args, **kwargs):
+        if hasattr(self, '_tr_owner_home'):
+            return await stock(self, *args, **kwargs)
         bound = _bind(sig, (self,) + args, kwargs)
         if bound is not None and isinstance(bound.arguments.get("content"), str) and is_active(self):
             _ensure_attrs(self)
@@ -313,13 +326,13 @@ def install(cls: type) -> str:
         missing = core_patch_missing(cls)
         if not missing:
             STATUS[key] = "core-patch"  # the whole local core hunk is still in place: do nothing
-            logger.info("dd-rich-format: %s already carries the dd core patch, plugin idle", key)
+            logger.info("telegram-rich-replies: %s already carries the dd core patch, plugin idle", key)
             return STATUS[key]
         partial = len(missing) < _core_patch_signals()
         problems = check_interface(cls)
         if problems:
             STATUS[key] = "incompatible: " + "; ".join(problems)
-            _warn_once(f"{key}:incompatible", "dd-rich-format: %s incompatible, stock adapter kept (%s)", key, STATUS[key])
+            _warn_once(f"{key}:incompatible", "telegram-rich-replies: %s incompatible, stock adapter kept (%s)", key, STATUS[key])
             return STATUS[key]
 
         def put(name: str, value: Any) -> None:
@@ -344,25 +357,25 @@ def install(cls: type) -> str:
             failed = _rollback(cls, journal)
             if failed:
                 STATUS[key] = f"error: install failed ({type(exc).__name__}) and rollback failed for {', '.join(failed)}"
-                logger.error("dd-rich-format: %s install failed (%s: %s) and could not restore %s; "
+                logger.error("telegram-rich-replies: %s install failed (%s: %s) and could not restore %s; "
                              "the class may be partially patched", key, type(exc).__name__, exc, ", ".join(failed))
             else:
                 STATUS[key] = f"incompatible: install failed ({type(exc).__name__}: {exc}), rolled back"
-                _warn_once(f"{key}:install", "dd-rich-format: %s install failed (%s: %s); rolled back %d "
+                _warn_once(f"{key}:install", "telegram-rich-replies: %s install failed (%s: %s); rolled back %d "
                            "attribute(s), stock adapter kept", key, type(exc).__name__, exc, len(journal))
             return STATUS[key]
         if partial:
             STATUS[key] = "installed (core partial: " + ", ".join(missing) + ")"
-            _warn_once(f"{key}:partial", "dd-rich-format: %s carries only part of the dd core patch (missing: %s); the "
+            _warn_once(f"{key}:partial", "telegram-rich-replies: %s carries only part of the dd core patch (missing: %s); the "
                        "plugin wrapped it on top so no PRLENS/PAPERBANANA marker can reach Telegram. "
                        "Remove the leftover core hunks.", key, ", ".join(missing))
         else:
             STATUS[key] = "installed"
-        logger.info("dd-rich-format: rich formatting installed on %s", key)
+        logger.info("telegram-rich-replies: rich formatting installed on %s", key)
     except Exception as exc:  # noqa: BLE001
         failed = _rollback(cls, journal)
         STATUS[key] = f"error: {type(exc).__name__}" + (f" (rollback failed for {', '.join(failed)})" if failed else "")
-        logger.warning("dd-rich-format: install failed on %s, stock adapter kept (%s)", key, type(exc).__name__)
+        logger.warning("telegram-rich-replies: install failed on %s, stock adapter kept (%s)", key, type(exc).__name__)
     return STATUS[key]
 
 
@@ -394,24 +407,42 @@ def patch_registry() -> bool:
     try:
         from gateway.platform_registry import PlatformRegistry
     except Exception as exc:  # noqa: BLE001
-        logger.info("dd-rich-format: platform registry unavailable (%s)", type(exc).__name__)
+        logger.info("telegram-rich-replies: platform registry unavailable (%s)", type(exc).__name__)
         return False
     orig = PlatformRegistry.create_adapter
     if getattr(orig, MARK, False):
         return True
+    if getattr(orig, '_telegram_rich_bridge', None):
+        STATUS['registry'] = 'conflict: disable telegram-rich and restart the gateway'
+        logger.error(STATUS['registry'])
+        return False
+    from . import media, rich_adapter, turn_bubble
+    plugin_sha = rich_adapter.plugin_fingerprint(Path(__file__).parent)
 
     def create_adapter(self, name, config, *args: Any, **kwargs: Any):
         adapter = orig(self, name, config, *args, **kwargs)
-        try:
-            if name == "telegram" and adapter is not None:
-                cls = stock_class_of(adapter)
-                if cls is not None:
-                    install(cls)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("dd-rich-format: create_adapter hook skipped (%s)", type(exc).__name__)
+        if name != 'telegram' or adapter is None or not is_active(adapter):
+            return adapter
+        cls = stock_class_of(adapter)
+        if cls is None or type(adapter) is not cls:
+            raise RuntimeError('Telegram adapter has another owner; refusing a second bridge')
+        problems = rich_adapter.check_interface(cls) + check_interface(cls)
+        if problems:
+            raise RuntimeError('Incompatible Telegram adapter: ' + '; '.join(problems))
+        home = Path(_home(adapter)).resolve(strict=True)
+        digest = rich_adapter.fingerprint(sys.modules[cls.__module__])
+        # Never construct a second adapter: the factory has already bound the profile.
+        adapter.__class__ = rich_adapter.rich_subclass(cls, media.RichTelegramMixin, 'wrap')
+        adapter._tr_owner_home = home
+        if adapter._tb_enabled() and not turn_bubble.patch_turn_runner():
+            raise RuntimeError('Unsupported Telegram progress runner')
+        rich_adapter.write_receipt(home, mode='wrap', adapter_sha256=digest, plugin_sha256=plugin_sha,
+                                   flags=media.runtime_flags(adapter))
+        STATUS['registry'] = 'active'
         return adapter
 
     setattr(create_adapter, MARK, True)
     create_adapter.__wrapped__ = orig  # type: ignore[attr-defined]
     PlatformRegistry.create_adapter = create_adapter
+    STATUS['registry'] = 'ready'
     return True

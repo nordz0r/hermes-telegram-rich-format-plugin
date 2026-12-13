@@ -62,6 +62,8 @@ def make_delivery_module(*, core_patched=False, rename_locals=False, moved_loop=
     mod._note_target_error = _note_target_error
     mod._prepare_target_delivery = _prepare_target_delivery
     mod._deliver_result = _deliver_result
+    mod._sched = types.SimpleNamespace(load_config=lambda: mod.load_config(), _deliver_result=_deliver_result)
+    mod._redact_cron_payload = lambda text, label: text.replace('SECRET', '[redacted]')
     mod.targets = [{"platform": "telegram", "chat_id": "123"}]
     return mod
 
@@ -75,7 +77,7 @@ def delivery(monkeypatch, home):
         pkg.scheduler_delivery = mod
         monkeypatch.setitem(sys.modules, "cron", pkg)
         monkeypatch.setitem(sys.modules, "cron.scheduler_delivery", mod)
-        from dd_rich_format import cron_patch
+        from telegram_rich_replies import cron_patch
         cron_patch.STATUS.clear()
         return mod, cron_patch.install()
     return build
@@ -139,19 +141,40 @@ def test_core_still_patched_means_idle(delivery):
     assert not hasattr(mod._prepare_target_delivery, "__wrapped__")
 
 
-def test_changed_caller_locals_degrade_to_stock(delivery, tmp_path, caplog):
-    mod, _ = delivery(rename_locals=True)
+def test_changed_call_signature_degrades_to_stock(delivery, tmp_path, caplog):
+    mod, status = delivery(rename_locals=True)
+    assert status.startswith('error:')
     handler = tmp_path / "handler.py"
     handler.write_text(HANDLER)
     mod.load_config = lambda: {"cron": {"delivery_handler": str(handler)}}
     assert mod._deliver_result({"id": "t"}, "content") is None
     assert mod.fell_through == ["123"]
-    assert "locals changed" in caplog.text
+    assert 'cron install failed' in caplog.text
+
+
+def test_nested_delivery_restores_outer_context_and_redacts(delivery, monkeypatch):
+    from telegram_rich_replies import cron_patch
+    mod, _ = delivery()
+    mod.targets.append({'platform': 'telegram', 'chat_id': '456'})
+    mod.load_config = lambda: {}
+    calls = []
+
+    def record(job, target, content, cfg, failure, *args):
+        calls.append((job['id'], content, failure))
+        if job['id'] == 'outer' and target['chat_id'] == '123':
+            mod._deliver_result({'id': 'inner'}, 'nested', for_failure=True)
+        return True
+
+    monkeypatch.setattr(cron_patch, 'run_handler', record)
+    mod._sched._deliver_result({'id': 'outer'}, 'SECRET')
+    assert calls == [('outer', '[redacted]', False), ('inner', 'nested', True),
+                     ('inner', 'nested', True), ('outer', '[redacted]', False)]
+    assert not mod.fell_through
 
 
 def test_install_is_idempotent(delivery):
     mod, _ = delivery()
-    from dd_rich_format import cron_patch
+    from telegram_rich_replies import cron_patch
     wrapped = mod._prepare_target_delivery
     assert cron_patch.install() == "installed"
     assert mod._prepare_target_delivery is wrapped
@@ -178,8 +201,7 @@ def test_unknown_caller_is_warned_once_and_gets_stock_delivery(delivery, tmp_pat
         retry_worker()
         retry_worker()
     assert mod.fell_through == ["9", "9"]
-    assert caplog.text.count("called from retry_worker") == 1
-    assert "NOT run" in caplog.text
+    assert caplog.text.count('No matching cron job context') == 1
 
 
 def test_unknown_caller_is_silent_in_a_profile_without_the_plugin(delivery, home, caplog):
@@ -203,5 +225,5 @@ def test_decorated_deliver_result_is_still_recognised(delivery, monkeypatch):
     pkg.scheduler_delivery = mod
     monkeypatch.setitem(sys.modules, "cron", pkg)
     monkeypatch.setitem(sys.modules, "cron.scheduler_delivery", mod)
-    from dd_rich_format import cron_patch
+    from telegram_rich_replies import cron_patch
     assert cron_patch.install() == "installed"

@@ -1,21 +1,40 @@
-name: dd-rich-format
-version: 0.1.1
+name: telegram-rich-replies
+version: "0.2.0"
 manifest_version: 2
 api_version: 1
+requires_hermes: ">=1.0.3"
 description: >
-  dd Telegram rich formatting without core patches. Routes PRLENS/PAPERBANANA markers, inline https
-  images and tg-emoji custom emoji through the rich endpoint; publishes or redacts the markers before
-  send, edit and draft; runs the profile's cron.delivery_handler for cron targets; ships the PR Lens
-  and PaperBanana helper modules. Each adapter and cron job re-checks its own profile. Fail-open.
+  Telegram Rich Replies: rich messages, drafts, one editable reply per turn,
+  optional diagram publication and per-profile cron delivery for Hermes.
 author: nordz0r
 license: MIT
-tags: [telegram, formatting, cron, dd]
+tags: [telegram, formatting, cron, gateway]
 config_schema:
   telegram:
     type: bool
     default: true
-    description: Rich routing and PR Lens / PaperBanana preparation for this profile's Telegram adapter.
+    description: Enhance the Telegram adapter for this profile.
+  rich_all:
+    type: bool
+    default: true
+    description: Prefer Rich Messages even for plain replies when the transport permits it.
+  turn_bubble:
+    type: bool
+    default: false
+    description: Combine progress and the final reply in one draft or editable message.
+  turn_header:
+    type: bool
+    default: false
+    description: Show the current action above the streaming reply in bubble mode.
+  publish_media:
+    type: bool
+    default: false
+    description: Allow explicitly marked scratch files to be uploaded to public image hosts.
+  prlens_placeholder:
+    type: bool
+    default: false
+    description: Render PRLENS_GRAPH with the local PR Lens skill; requires publish_media.
   cron_delivery_handler:
     type: bool
     default: true
-    description: 'Honour cron.delivery_handler for this profile''s cron jobs.'
+    description: Run the trusted local Python handler configured in cron.delivery_handler.
