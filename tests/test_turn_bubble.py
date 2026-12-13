@@ -747,5 +747,93 @@ class FlagAndCompatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tb.turn_key("1", {"message_thread_id": 5}), ("1", "5"))
 
 
+async def _heartbeat_send(a, chat, text, md=None):
+    """gateway/run_turn.py long-running heartbeat: interim send, outside the runner's progress frames."""
+    return await a.send(chat, text, metadata={**(md or {}), "_interim_send": True})
+
+
+async def _heartbeat_edit(a, chat, mid, text):
+    """The heartbeat edits its own message in place (positional, no finalize, no metadata)."""
+    return await a.edit_message(chat, mid, text)
+
+
+def wire_edits_of_synthetic_ids(a):
+    return [c for c in a.calls if c[0] == "edit" and str(c[2]).startswith("tb-")]
+
+
+class HeartbeatEditTest(unittest.IsolatedAsyncioTestCase):
+    """A synthetic id must never reach the stock edit_message (core does int(message_id))."""
+
+    async def test_dm_heartbeat_edit_updates_its_line_in_the_draft(self):
+        a = make()
+        await _send_progress_text(a, DM, "💻 terminal: make test")
+        hb = await _heartbeat_send(a, DM, "Работаю 3 мин")
+        self.assertTrue(hb.success)
+        self.assertTrue(str(hb.message_id).startswith("tb-note:"))
+        await asyncio.sleep(0.06)
+        res = await _heartbeat_edit(a, DM, hb.message_id, "Работаю 6 мин")
+        self.assertTrue(res.success)
+        await asyncio.sleep(0.06)
+        self.assertEqual(wire_edits_of_synthetic_ids(a), [])
+        last = [c for c in a.calls if c[0] in ("draft", "rdraft")][-1][3]
+        self.assertIn("Работаю 6 мин", last)
+        self.assertNotIn("Работаю 3 мин", last)                     # replaced, not appended
+        self.assertIn("💻 terminal: make test", last)
+        await a.send(DM, "готово")
+        late = await _heartbeat_edit(a, DM, hb.message_id, "Работаю 9 мин")  # after the final
+        self.assertTrue(late.success)
+        self.assertEqual(wire_edits_of_synthetic_ids(a), [])
+
+    async def test_topic_heartbeat_edit_keeps_the_bubble(self):
+        a = make()
+        r = await _send_progress_text(a, GROUP, "💻 terminal: make test", TOPIC)
+        self.assertEqual(r.message_id, "101")
+        hb = await _heartbeat_send(a, GROUP, "Работаю 3 мин", TOPIC)
+        self.assertNotEqual(hb.message_id, "101")                   # heartbeat does not own the bubble
+        await asyncio.sleep(0.06)
+        await _heartbeat_edit(a, GROUP, hb.message_id, "Работаю 6 мин")
+        await asyncio.sleep(0.06)
+        self.assertEqual(wire_edits_of_synthetic_ids(a), [])
+        bubble = [c for c in a.calls if c[0] == "edit" and c[2] == "101"][-1][3]
+        self.assertIn("💻 terminal: make test", bubble)              # bubble not overwritten
+        self.assertIn("Работаю 6 мин", bubble)
+        self.assertNotIn("Работаю 3 мин", bubble)
+        await a.send(GROUP, "готово", metadata=TOPIC)
+
+    async def test_bubble_id_edit_from_unknown_caller_stays_off_the_wire(self):
+        a = make()
+        r = await _send_progress_text(a, DM, "💻 terminal: ls")
+        self.assertTrue(str(r.message_id).startswith("tb-draft:"))
+        res = await _heartbeat_edit(a, DM, r.message_id, "Работаю 3 мин")
+        self.assertTrue(res.success)
+        await asyncio.sleep(0.06)
+        self.assertEqual(wire_edits_of_synthetic_ids(a), [])
+        await a.send(DM, "готово")
+
+    async def test_heartbeat_edit_during_final_grace_keeps_the_final(self):
+        a = make(turn_final_grace=0.1)
+        await _send_progress_text(a, DM, "💻 terminal: make test")
+        hb = await _heartbeat_send(a, DM, "Работаю 3 мин")
+        await a.send(DM, "черновик ответа", metadata={"expect_edits": True})   # stream consumer preview
+        held = await a.send(DM, "Итог: всё готово.", metadata={"notify": True})  # candidate final, held
+        self.assertTrue(str(held.message_id).startswith("tb-final:"))
+        await _heartbeat_edit(a, DM, hb.message_id, "Работаю 6 мин")             # lands inside the grace
+        await asyncio.sleep(0.25)
+        sends = [c for c in a.calls if c[0] == "send"]
+        self.assertEqual(len(sends), 1)
+        self.assertTrue(sends[0][2].startswith("Итог: всё готово."))         # still delivered as the final
+        self.assertEqual(wire_edits_of_synthetic_ids(a), [])
+
+    async def test_unknown_synthetic_id_fails_without_wire_call(self):
+        a = make()
+        res = await _heartbeat_edit(a, DM, "tb-draft:42", "Работаю 3 мин")
+        self.assertFalse(res.success)
+        self.assertEqual(a.calls, [])
+        off = make(enabled=False)
+        res = await _heartbeat_edit(off, DM, "tb-draft:42", "Работаю 3 мин")
+        self.assertFalse(res.success)
+        self.assertEqual(off.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

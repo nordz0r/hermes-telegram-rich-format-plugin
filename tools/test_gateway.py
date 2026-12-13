@@ -99,6 +99,65 @@ async def wire_check(adapter):
     require(plain.success and adapter._rich_send_disabled
             and [method for method, _ in calls[-2:]] == ["sendRichMessage", "sendMessage"], "404 fallback")
     return [method for method, _ in calls]
+async def heartbeat_check(adapter):
+    """Long-running heartbeat (gateway/run_turn.py) edits the id its interim send returned. With the turn
+    bubble on, that id is synthetic: it must never reach the stock edit_message, which int()s it."""
+    calls = []
+
+    class Bot:
+        async def do_api_request(self, method, *, api_kwargs):
+            calls.append((method, api_kwargs))
+            return True if method.endswith("Draft") else {"message_id": 41}
+
+        async def send_message(self, **payload):
+            calls.append(("sendMessage", payload))
+            return SimpleNamespace(message_id=42)
+
+        async def send_message_draft(self, **payload):
+            calls.append(("sendMessageDraft", payload))
+            return True
+
+        async def edit_message_text(self, **payload):
+            calls.append(("editMessageText", payload))
+            return SimpleNamespace(message_id=payload.get("message_id"))
+
+        async def send_chat_action(self, **payload):
+            pass
+
+    async def noop(*args, **kwargs):
+        pass
+
+    adapter._bot = Bot()
+    adapter._record_sent_text = noop
+    adapter._retrigger_typing = noop
+    adapter._hold_chat_outbound_slot = lambda *a: None
+    adapter._chat_outbound_slot_remaining = lambda *a: 0
+    adapter._rich_drafts_enabled = True
+
+    async def _send_progress_text(chat):  # same frame name as the core runner helper
+        return await adapter.send(chat, "💻 terminal: make test", metadata={})
+
+    results = []
+    for chat in ("555", "-100555"):  # root DM (draft) and group (edit bubble)
+        await _send_progress_text(chat)
+        hb = await adapter.send(chat, "Работаю 3 мин", metadata={"_interim_send": True})
+        require(hb.success and str(hb.message_id).startswith("tb-note:"), "heartbeat send id")
+        edited = await adapter.edit_message(chat, hb.message_id, "Работаю 6 мин")
+        require(edited.success, "heartbeat edit failed: " + str(edited.error))
+        final = await adapter.send(chat, "Готово", metadata={})
+        require(final.success, "final after heartbeat")
+        late = await adapter.edit_message(chat, hb.message_id, "Работаю 9 мин")
+        require(late.success, "late heartbeat edit after the final")
+        results.append(chat)
+    for method, payload in calls:
+        mid = payload.get("message_id")
+        require(mid is None or isinstance(mid, int) or str(mid).isdigit(),
+                f"synthetic id reached the wire: {method} {mid}")
+    unknown = await adapter.edit_message("555", "tb-draft:1", "x")
+    require(not unknown.success, "unknown synthetic id must fail without a wire call")
+    return results
+
+
 out = {"ok": False, "problems": [], "phase": "stock imports"}
 try:
     from gateway.config import PlatformConfig
@@ -140,12 +199,14 @@ try:
     require(not receipt['flags']['pr_lens_publish'], 'publication enabled without consent')
     require(receipt['flags']['turn_bubble'] and receipt['flags']['turn_header'], 'turn hook not installed')
     require(adapter._tb_enabled() and adapter._tb_header(), 'turn policy inactive')
+    out['heartbeat'] = asyncio.run(heartbeat_check(adapter))
     config.write_text('plugins:\n  enabled: [telegram-rich-replies]\n')
     require(not adapter._tb_enabled(), 'stale turn settings')
     out['methods'] = asyncio.run(wire_check(adapter))
     config.write_text('plugins:\n  enabled: []\n')
     rich.profile.clear_cache()
     require(type(registry.create_adapter('telegram', cfg)) is TelegramAdapter, 'inactive profile changed')
-    print(json.dumps({'status': 'ok', 'methods': out['methods'], 'cron': rich.status()['cron']}))
+    print(json.dumps({'status': 'ok', 'methods': out['methods'], 'heartbeat': out['heartbeat'],
+                      'cron': rich.status()['cron']}))
 finally:
     workspace.cleanup()
