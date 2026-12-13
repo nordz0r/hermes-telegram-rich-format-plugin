@@ -1,0 +1,21 @@
+name: dd-rich-format
+version: 0.1.1
+manifest_version: 2
+api_version: 1
+description: >
+  dd Telegram rich formatting without core patches. Routes PRLENS/PAPERBANANA markers, inline https
+  images and tg-emoji custom emoji through the rich endpoint; publishes or redacts the markers before
+  send, edit and draft; runs the profile's cron.delivery_handler for cron targets; ships the PR Lens
+  and PaperBanana helper modules. Each adapter and cron job re-checks its own profile. Fail-open.
+author: nordz0r
+license: MIT
+tags: [telegram, formatting, cron, dd]
+config_schema:
+  telegram:
+    type: bool
+    default: true
+    description: Rich routing and PR Lens / PaperBanana preparation for this profile's Telegram adapter.
+  cron_delivery_handler:
+    type: bool
+    default: true
+    description: 'Honour cron.delivery_handler for this profile''s cron jobs.'
