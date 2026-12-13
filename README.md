@@ -1,6 +1,6 @@
 # Telegram Rich Replies
 
-**Hermes Agent · Telegram · 0.2.0** · [Установка](#установка) · [Настройки](#настройки) · [Обновление с 0.1.x](#обновление-с-01x) · [Диагностика](#диагностика)
+**Hermes Agent · Telegram · 0.2.1** · [Установка](#установка) · [Настройки](#настройки) · [Обновление с 0.1.x](#обновление-с-01x) · [Диагностика](#диагностика)
 
 Keep Telegram replies readable while Hermes works. The plugin uses the existing bot, keeps tables and checklists in Rich Messages, and can combine progress and the final reply in one editable message. Public media uploads are **off by default**. This private edition uses runtime integrations not allowed by the [Hermes catalog](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/README.md#admission-policy). It is not a Nous-maintained plugin.
 
@@ -24,7 +24,7 @@ Keep Telegram replies readable while Hermes works. The plugin uses the existing 
 
 ```bash
 mkdir -p "$HOME/.hermes/plugins"
-git clone --branch v0.2.0 --depth 1 git@github.com:nordz0r/hermes-dd-rich-format-plugin.git \
+git clone --branch v0.2.1 --depth 1 git@github.com:nordz0r/hermes-dd-rich-format-plugin.git \
   "$HOME/.hermes/plugins/telegram-rich-replies"
 hermes plugins enable telegram-rich-replies
 ```
@@ -34,7 +34,7 @@ hermes plugins enable telegram-rich-replies
 ```bash
 profile=example
 dir="$HOME/.hermes/profiles/$profile/plugins/telegram-rich-replies"
-git clone --branch v0.2.0 --depth 1 git@github.com:nordz0r/hermes-dd-rich-format-plugin.git "$dir"
+git clone --branch v0.2.1 --depth 1 git@github.com:nordz0r/hermes-dd-rich-format-plugin.git "$dir"
 hermes -p "$profile" plugins enable telegram-rich-replies
 ```
 

@@ -250,6 +250,7 @@ class Turn:
     closed: bool = False
     closed_at: float = 0.0
     saw_consumer: bool = False
+    note_ids: dict = field(default_factory=dict)   # synthetic "tb-note:N" / unknown-caller id -> log index
 
     def lines(self) -> list:
         return [tool_plain(t) if k == "tool" else f"💬 {t}" for k, t in self.log]
@@ -286,10 +287,29 @@ class Turn:
                 self.tool_seq += 1
         self.writing = False
 
-    def add_note(self, text: Any) -> None:
+    def add_note(self, text: Any) -> Optional[int]:
+        """Append a note; returns its log index (None when the text is empty)."""
         t = strip_cursor(text).strip()
-        if t:
-            self.log.append(["note", t])
+        if not t:
+            return None
+        self.log.append(["note", t])
+        return len(self.log) - 1
+
+    def upsert_note(self, owner: str, text: Any) -> bool:
+        """A synthetic id's owner (e.g. the long-running heartbeat) edits ITS note in place instead of
+        appending a new one each time. Returns True when the rendered log changed."""
+        t = strip_cursor(text).strip()
+        idx = self.note_ids.get(owner)
+        if idx is not None and idx < len(self.log) and self.log[idx][0] == "note":
+            if not t or self.log[idx][1] == t:
+                return False
+            self.log[idx][1] = t
+            return True
+        idx = self.add_note(t)
+        if idx is None:
+            return False
+        self.note_ids[owner] = idx
+        return True
 
 
 def _fit(lines: list, budget: int) -> list:
@@ -783,10 +803,13 @@ class TurnBubbleMixin:
                 turn = self._tb_turn(chat_id, metadata)
                 self._tb_activity(turn)
                 clean = self._tr_redact(content)
-                turn.add_note(clean if self._tb_header() else _compact(clean))
+                # Own id per interim note: a caller that later edits it (the long-running heartbeat)
+                # updates this line, never the whole bubble and never the wire with a synthetic id.
+                owner = self._tb_register(f"tb-note:{next(_ids)}", turn)
+                turn.upsert_note(owner, clean if self._tb_header() else _compact(clean))
                 turn.live = ""
                 await self._tb_flush(turn, chat_id)
-                return self._tb_result(turn)
+                return _ok(owner)
             if md.get("expect_edits"):  # stream consumer preview: shown inside the bubble
                 turn = self._tb_turn(chat_id, metadata)
                 turn.saw_consumer = True
@@ -812,10 +835,13 @@ class TurnBubbleMixin:
 
     async def edit_message(self, chat_id, message_id, content, *, finalize=False, metadata=None, **kwargs):
         turn = self._tb_ids().get(str(message_id)) if self._tb_enabled() else None
+        mid = str(message_id)
         if turn is None:
+            if mid.startswith("tb-"):
+                # Synthetic ids never existed on Telegram; the stock adapter would int() them.
+                return _fail(f"unknown synthetic message id {mid}")
             return await super().edit_message(chat_id, message_id, content, finalize=finalize,
                                               metadata=metadata, **kwargs)
-        mid = str(message_id)
         if turn.closed:
             if finalize and turn.inflight_content == content and not caller_kind():
                 async with turn.lock:
@@ -850,6 +876,14 @@ class TurnBubbleMixin:
                 force = self._tb_header() and turn.tool_seq != before
                 await self._tb_flush(turn, chat_id, force=force)
                 return self._tb_result(turn)
+            if mid.startswith("tb-"):
+                # Any other caller editing a synthetic id (e.g. the long-running heartbeat in
+                # gateway/run_turn.py): its text is one note of the turn, updated in place. Not agent
+                # activity: a held candidate final must stay the final (no _tb_activity here).
+                clean = self._tr_redact(content)
+                if turn.upsert_note(mid, clean if self._tb_header() else _compact(clean)):
+                    await self._tb_flush(turn, chat_id)
+                return _ok(mid)
         except _WireFailure as exc:
             return exc.result
         return await super().edit_message(chat_id, message_id, content, finalize=finalize,
@@ -897,6 +931,11 @@ def _current_task():
 def _ok(message_id):
     from gateway.platforms.base import SendResult  # core type; exists in every supported core
     return SendResult(success=True, message_id=message_id)
+
+
+def _fail(error: str):
+    from gateway.platforms.base import SendResult
+    return SendResult(success=False, error=error)
 
 
 def patch_turn_runner() -> bool:
