@@ -232,10 +232,21 @@ def cron_cases() -> dict:
             ("secret_in_handler_error", {"cron": {"delivery_handler": str(handler)}}, {"id": "j8", "mode": "secret_err"}, False),
             ("media_dropped_by_policy", {"cron": {"delivery_handler": str(handler)}}, {"id": "j9", "content": "report\nMEDIA:/nonexistent/dir/x.png"}, False),
             ("secret_in_payload", {"cron": {"delivery_handler": str(handler)}}, {"id": "j10", "content": "token sk-" + "Zy9X8w7V" * 5 + " leaked"}, False),
+            # media kept by the policy, partial drop, media-only drop, failure notice, load_config failure
+            ("media_kept", {"cron": {"delivery_handler": str(handler)}}, {"id": "j11", "content": "see sk-" + "Qw3Er4Ty" * 5 + "\nMEDIA:" + str(HOME / "cache" / "scratch" / "figure.png")}, False),
+            ("media_partial_drop", {"cron": {"delivery_handler": str(handler)}}, {"id": "j12", "content": "partial\nMEDIA:" + str(HOME / "cache" / "scratch" / "figure.png") + "\nMEDIA:/nonexistent/y.png"}, False),
+            ("media_only_dropped", {"cron": {"delivery_handler": str(handler)}}, {"id": "j13", "content": "MEDIA:/nonexistent/z.png"}, False),
+            ("failure_error_on_second", {"cron": {"delivery_handler": str(handler)}}, {"id": "j14", "mode": "err_second"}, True),
+            ("no_handler_with_media", {"cron": {}}, {"id": "j15", "content": "hi\nMEDIA:/nonexistent/q.png"}, False),
+            ("load_config_fails", {"cron": {"delivery_handler": str(handler)}, "_raise": True}, {"id": "j16"}, False),
         ):
             fell_through.clear()
             (HOME / "handler.log").unlink(missing_ok=True)
-            sched.load_config = lambda cfg=cfg: cfg
+            def _load(cfg=cfg):
+                if cfg.get("_raise"):
+                    raise RuntimeError("config unreadable")
+                return cfg
+            sched.load_config = _load
             jd = dict(job)
             res = delivery._deliver_result(jd, jd.pop("content", "cron output **bold**"), for_failure=fail)
             log = (HOME / "handler.log").read_text() if (HOME / "handler.log").exists() else ""

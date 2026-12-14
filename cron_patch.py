@@ -111,8 +111,12 @@ def _handler_payload(module: Any, content: Any, mirror_text: Any) -> Any:
         from gateway.platforms.base import BasePlatformAdapter as base
         media, _ = base.extract_media(content)
         dropped = len(media) > len(base.filter_media_delivery_paths(media))
-    except Exception:  # noqa: BLE001 - no media helpers: treat as nothing dropped
-        dropped = False
+    except Exception as exc:  # noqa: BLE001
+        # Fail closed: cannot tell whether the policy rejected media, so hand over the media-free text.
+        _warn_once("payload", "telegram-rich-replies: cannot check the media path policy (%s); the cron "
+                              "handler gets the media-free mirror text", type(exc).__name__)
+        return mirror_text if isinstance(mirror_text, str) else module._redact_cron_payload(
+            content, "local delivery handler payload")
     if dropped and isinstance(mirror_text, str):
         return mirror_text
     return module._redact_cron_payload(content, "local delivery handler payload")
@@ -135,7 +139,8 @@ def _count_reached(caller: Any, deliver_code: Any) -> None:
             raise RuntimeError("frame locals are a read-only snapshot")
     except Exception as exc:  # noqa: BLE001
         _warn_once("reached", "telegram-rich-replies: cannot update the delivered-target counter (%s); a job "
-                              "with a handled and a failed target may be reported as undelivered", exc)
+                              "whose handler delivered a target may be flagged as undelivered "
+                              "(last_delivery_reached_none) if any delivery error occurred; needs Python 3.13+", exc)
 
 
 def make_wrapper(module: Any, stock: Callable) -> Callable:
@@ -153,9 +158,15 @@ def make_wrapper(module: Any, stock: Callable) -> Callable:
         _, content, failure = scope
         try:
             cfg = module._sched.load_config()
+        except Exception:  # noqa: BLE001 - the core hunk suppresses it: no handler, stock delivery
+            return stock(job, target, *args, **kwargs)
+        cron = cfg.get('cron') if isinstance(cfg, dict) else None
+        if not (cron.get('delivery_handler') if isinstance(cron, dict) else None):
+            return stock(job, target, *args, **kwargs)
+        try:
             payload = _handler_payload(module, content, kwargs.get('mirror_text'))
-        except Exception as exc:
-            module._note_target_error(job, f'cron policy unavailable ({type(exc).__name__})', errors)
+        except Exception as exc:  # noqa: BLE001 - the core hunk treats it as a handler failure
+            module._note_target_error(job, f'cron delivery handler failed ({type(exc).__name__})', errors)
             return None
         noted = []
 
