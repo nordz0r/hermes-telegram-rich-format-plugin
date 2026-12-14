@@ -1,4 +1,5 @@
 """cron.delivery_handler: ports the dd core tests (tests/cron/test_local_delivery_handler.py)."""
+import re
 import sys
 import types
 
@@ -49,14 +50,19 @@ def make_delivery_module(*, core_patched=False, rename_locals=False, moved_loop=
             return handler_path
     else:
         def _deliver_result(job, content, adapters=None, loop=None, *, for_failure=False):
-            user_cfg = mod.load_config()
+            try:
+                user_cfg = mod.load_config()  # the core suppresses load_config errors
+            except Exception:
+                user_cfg = None
             delivery_errors = []
+            reached = 0
             for target in mod.targets:
                 t = mod._prepare_target_delivery(job, target, adapters=adapters, loop=loop, config=None,
-                                                 notify_delivery=False, mirror_enabled=False, mirror_text="",
-                                                 delivery_errors=delivery_errors)
+                                                 notify_delivery=False, mirror_enabled=False,
+                                                 mirror_text=mod.mirror_text, delivery_errors=delivery_errors)
                 if t is None:
                     continue
+            mod.reached_last = reached
             return "; ".join(delivery_errors) if delivery_errors else None
 
     mod._note_target_error = _note_target_error
@@ -65,6 +71,8 @@ def make_delivery_module(*, core_patched=False, rename_locals=False, moved_loop=
     mod._sched = types.SimpleNamespace(load_config=lambda: mod.load_config(), _deliver_result=_deliver_result)
     mod._redact_cron_payload = lambda text, label: text.replace('SECRET', '[redacted]')
     mod.targets = [{"platform": "telegram", "chat_id": "123"}]
+    mod.mirror_text = "MIRROR"
+    mod.reached_last = None
     return mod
 
 
@@ -152,11 +160,11 @@ def test_changed_call_signature_degrades_to_stock(delivery, tmp_path, caplog):
     assert 'cron install failed' in caplog.text
 
 
-def test_nested_delivery_restores_outer_context_and_redacts(delivery, monkeypatch):
+def test_nested_delivery_restores_outer_context_and_redacts(delivery, monkeypatch, tmp_path, media_policy):
     from telegram_rich_replies import cron_patch
     mod, _ = delivery()
     mod.targets.append({'platform': 'telegram', 'chat_id': '456'})
-    mod.load_config = lambda: {}
+    _handler_cfg(mod, tmp_path, HANDLER)  # the payload is only built when a handler is configured
     calls = []
 
     def record(job, target, content, cfg, failure, *args):
@@ -227,3 +235,132 @@ def test_decorated_deliver_result_is_still_recognised(delivery, monkeypatch):
     monkeypatch.setitem(sys.modules, "cron.scheduler_delivery", mod)
     from telegram_rich_replies import cron_patch
     assert cron_patch.install() == "installed"
+
+
+HANDLER_ERR = (
+    "def deliver(job, target, content, home, *, for_failure=False):\n"
+    "    job['seen'] = job.get('seen', []) + [content]\n"
+    "    if target['chat_id'] == '456':\n"
+    "        return True, 'send failed SECRET'\n"
+    "    return True, None\n")
+
+
+def _handler_cfg(mod, tmp_path, body):
+    handler = tmp_path / "h.py"
+    handler.write_text(body)
+    mod.load_config = lambda: {"cron": {"delivery_handler": str(handler)}}
+
+
+@pytest.mark.skipif(sys.version_info < (3, 13), reason="frame locals write through since 3.13 (PEP 667)")
+def test_handled_target_counts_as_reached_like_core_1_0_3(delivery, tmp_path):
+    mod, _ = delivery()
+    mod.targets.append({'platform': 'telegram', 'chat_id': '456'})
+    _handler_cfg(mod, tmp_path, HANDLER_ERR)
+    assert mod._deliver_result({'id': 't'}, 'content') == 'send failed [redacted]'
+    assert mod.reached_last == 1  # 123 delivered, 456 failed
+
+
+@pytest.mark.skipif(sys.version_info < (3, 13), reason="frame locals write through since 3.13 (PEP 667)")
+def test_failed_handler_target_is_not_reached(delivery, tmp_path):
+    mod, _ = delivery()
+    mod.targets[:] = [{'platform': 'telegram', 'chat_id': '456'}]
+    _handler_cfg(mod, tmp_path, HANDLER_ERR)
+    mod._deliver_result({'id': 't'}, 'content')
+    assert mod.reached_last == 0
+
+
+def test_handler_error_is_redacted_like_core_1_0_3(delivery, tmp_path):
+    mod, _ = delivery()
+    mod.targets[:] = [{'platform': 'telegram', 'chat_id': '456'}]
+    _handler_cfg(mod, tmp_path, HANDLER_ERR)
+    assert mod._deliver_result({'id': 't'}, 'content') == 'send failed [redacted]'
+
+
+def test_reached_counter_unavailable_warns_once_and_delivery_goes_on(delivery, tmp_path, caplog):
+    mod, _ = delivery(rename_locals=True)  # no 'reached' local in the caller; install refuses, call the wrapper by hand
+    from telegram_rich_replies import cron_patch
+    with caplog.at_level("WARNING"):
+        cron_patch._count_reached(sys._getframe(0), object())
+        cron_patch._count_reached(sys._getframe(0), object())
+    assert caplog.text.count("cannot update the delivered-target counter") == 1
+
+
+@pytest.fixture
+def media_policy(monkeypatch):
+    base = types.SimpleNamespace(
+        extract_media=staticmethod(lambda c: (re.findall(r"MEDIA:(\S+)", c), c)),
+        # /a.png is allowed, every other path is rejected by the policy
+        filter_media_delivery_paths=staticmethod(lambda m: [p for p in m if p == "/a.png"]))
+    for name, attrs in (("gateway", {}), ("gateway.platforms", {}),
+                        ("gateway.platforms.base", {"BasePlatformAdapter": base})):
+        mod = types.ModuleType(name)
+        mod.__path__ = []
+        for k, v in attrs.items():
+            setattr(mod, k, v)
+        monkeypatch.setitem(sys.modules, name, mod)
+
+
+def test_media_dropped_by_policy_hands_the_handler_mirror_text(delivery, tmp_path, media_policy):
+    mod, _ = delivery()
+    _handler_cfg(mod, tmp_path, HANDLER_ERR)
+    job = {'id': 't'}
+    mod._deliver_result(job, 'text SECRET MEDIA:/a.png MEDIA:/b.png')
+    assert job['seen'] == ['MIRROR']
+
+
+def test_media_kept_by_policy_hands_the_handler_the_redacted_content(delivery, tmp_path, media_policy):
+    mod, _ = delivery()
+    _handler_cfg(mod, tmp_path, HANDLER_ERR)
+    job = {'id': 't'}
+    mod._deliver_result(job, 'text SECRET MEDIA:/a.png')  # media present and kept by the policy
+    assert job['seen'] == ['text [redacted] MEDIA:/a.png']
+
+
+def test_media_policy_unavailable_warns_and_hands_mirror_text(delivery, tmp_path, monkeypatch, caplog):
+    mod, _ = delivery()
+    monkeypatch.setitem(sys.modules, "gateway.platforms.base", None)  # import fails
+    _handler_cfg(mod, tmp_path, HANDLER_ERR)
+    job = {'id': 't'}
+    with caplog.at_level("WARNING"):
+        mod._deliver_result(job, 'text SECRET MEDIA:/a.png')
+        mod._deliver_result({'id': 'u'}, 'text SECRET MEDIA:/a.png')
+    assert job['seen'] == ['MIRROR']
+    assert caplog.text.count("cannot check the media path policy") == 1
+
+
+def test_no_handler_does_not_touch_the_payload(delivery, monkeypatch):
+    from telegram_rich_replies import cron_patch
+    mod, _ = delivery()
+    mod.load_config = lambda: {"cron": {}}
+    called = []
+    monkeypatch.setattr(cron_patch, "_handler_payload", lambda *a: called.append(a) or "x")
+    assert mod._deliver_result({"id": "t"}, "content MEDIA:/a.png") is None
+    assert called == [] and mod.fell_through == ["123"]
+
+
+def test_load_config_failure_is_stock_like_core(delivery, tmp_path):
+    mod, _ = delivery()
+    _handler_cfg(mod, tmp_path, HANDLER)
+
+    def boom():
+        raise RuntimeError("config unreadable")
+    mod.load_config = boom
+    assert mod._deliver_result({"id": "t"}, "content") is None
+    assert mod.fell_through == ["123"]
+
+
+def test_payload_failure_is_a_handler_failure_like_core(delivery, tmp_path, media_policy):
+    mod, _ = delivery()
+    _handler_cfg(mod, tmp_path, HANDLER)
+
+    calls = []
+
+    def boom(text, label):
+        calls.append(label)
+        if label == "local delivery handler payload":
+            raise ValueError("redactor broke")
+        return text
+    mod._redact_cron_payload = boom
+    res = mod._deliver_result({"id": "t"}, "content")
+    assert res == "cron delivery handler failed (ValueError)"
+    assert mod.fell_through == []

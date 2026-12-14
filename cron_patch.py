@@ -13,6 +13,7 @@ from contextvars import ContextVar
 from functools import wraps
 import inspect
 import logging
+import sys
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
@@ -99,7 +100,52 @@ def _bind_delivery(module: Any, deliver: Callable) -> Callable:
     return scoped
 
 
+def _handler_payload(module: Any, content: Any, mirror_text: Any) -> Any:
+    """What the core hunk hands to the handler (Hermes >= 1.0.3).
+
+    Media dropped by the media-path policy -> the already redacted, media-free ``mirror_text``;
+    otherwise the redacted job content.
+    """
+    dropped = False
+    try:
+        from gateway.platforms.base import BasePlatformAdapter as base
+        media, _ = base.extract_media(content)
+        dropped = len(media) > len(base.filter_media_delivery_paths(media))
+    except Exception as exc:  # noqa: BLE001
+        # Fail closed: cannot tell whether the policy rejected media, so hand over the media-free text.
+        _warn_once("payload", "telegram-rich-replies: cannot check the media path policy (%s); the cron "
+                              "handler gets the media-free mirror text", type(exc).__name__)
+        return mirror_text if isinstance(mirror_text, str) else module._redact_cron_payload(
+            content, "local delivery handler payload")
+    if dropped and isinstance(mirror_text, str):
+        return mirror_text
+    return module._redact_cron_payload(content, "local delivery handler payload")
+
+
+def _count_reached(caller: Any, deliver_code: Any) -> None:
+    """The core hunk does ``reached += 1`` for a target the handler delivered without error.
+
+    ``reached`` is a local of ``_deliver_result``; since Python 3.13 (PEP 667) ``frame.f_locals`` writes
+    through. Older Pythons cannot do it: warn once, the only effect is the ``reached none`` flag of a job
+    that mixes a handled target with a failed one.
+    """
+    try:
+        if caller.f_code is not deliver_code:
+            raise LookupError("caller is not _deliver_result")
+        loc = caller.f_locals
+        before = loc["reached"]
+        loc["reached"] = before + 1
+        if caller.f_locals["reached"] != before + 1:
+            raise RuntimeError("frame locals are a read-only snapshot")
+    except Exception as exc:  # noqa: BLE001
+        _warn_once("reached", "telegram-rich-replies: cannot update the delivered-target counter (%s); a job "
+                              "whose handler delivered a target may be flagged as undelivered "
+                              "(last_delivery_reached_none) if any delivery error occurred; needs Python 3.13+", exc)
+
+
 def make_wrapper(module: Any, stock: Callable) -> Callable:
+    deliver_code = _code(module._deliver_result)
+
     @wraps(stock)
     def _prepare_target_delivery(job, target, *args: Any, **kwargs: Any):
         if not _profile_on():
@@ -112,11 +158,25 @@ def make_wrapper(module: Any, stock: Callable) -> Callable:
         _, content, failure = scope
         try:
             cfg = module._sched.load_config()
-            content = module._redact_cron_payload(content, 'delivery content')
-        except Exception as exc:
-            module._note_target_error(job, f'cron policy unavailable ({type(exc).__name__})', errors)
+        except Exception:  # noqa: BLE001 - the core hunk suppresses it: no handler, stock delivery
+            return stock(job, target, *args, **kwargs)
+        cron = cfg.get('cron') if isinstance(cfg, dict) else None
+        if not (cron.get('delivery_handler') if isinstance(cron, dict) else None):
+            return stock(job, target, *args, **kwargs)
+        try:
+            payload = _handler_payload(module, content, kwargs.get('mirror_text'))
+        except Exception as exc:  # noqa: BLE001 - the core hunk treats it as a handler failure
+            module._note_target_error(job, f'cron delivery handler failed ({type(exc).__name__})', errors)
             return None
-        if run_handler(job, target, content, cfg, failure, errors, module._note_target_error):
+        noted = []
+
+        def note(job_, message, errors_):
+            noted.append(message)
+            module._note_target_error(
+                job_, module._redact_cron_payload(message, "local delivery handler error"), errors_)
+        if run_handler(job, target, payload, cfg, failure, errors, note):
+            if not noted:
+                _count_reached(sys._getframe(1), deliver_code)
             return None
         return stock(job, target, *args, **kwargs)
     return _prepare_target_delivery

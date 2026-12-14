@@ -198,6 +198,8 @@ def cron_cases() -> dict:
         "    mode = job.get('mode')\n"
         "    if mode == 'raise': raise RuntimeError('boom')\n"
         "    if mode == 'pass': return False, None\n"
+        "    if mode == 'err_second': return True, (None if target['chat_id'] == '123' else 'second target failed')\n"
+        "    if mode == 'secret_err': return True, 'send failed, api_key=sk-' + 'a1B2c3D4' * 5\n"
         "    return True, ('Rich queued' if for_failure else None)\n")
     out = {}
     orig_targets, orig_prepare = delivery._resolve_delivery_targets, delivery._prepare_target_delivery
@@ -225,13 +227,31 @@ def cron_cases() -> dict:
             ("not_handled", {"cron": {"delivery_handler": str(handler)}}, {"id": "j4", "mode": "pass"}, False),
             ("missing_file", {"cron": {"delivery_handler": str(HOME / "missing.py")}}, {"id": "j5"}, False),
             ("no_handler", {"cron": {}}, {"id": "j6"}, False),
+            # v1.0.3 core hunk: reached counter, redaction of handler error and payload, media-policy drops
+            ("error_on_second_target", {"cron": {"delivery_handler": str(handler)}}, {"id": "j7", "mode": "err_second"}, False),
+            ("secret_in_handler_error", {"cron": {"delivery_handler": str(handler)}}, {"id": "j8", "mode": "secret_err"}, False),
+            ("media_dropped_by_policy", {"cron": {"delivery_handler": str(handler)}}, {"id": "j9", "content": "report\nMEDIA:/nonexistent/dir/x.png"}, False),
+            ("secret_in_payload", {"cron": {"delivery_handler": str(handler)}}, {"id": "j10", "content": "token sk-" + "Zy9X8w7V" * 5 + " leaked"}, False),
+            # media kept by the policy, partial drop, media-only drop, failure notice, load_config failure
+            ("media_kept", {"cron": {"delivery_handler": str(handler)}}, {"id": "j11", "content": "see sk-" + "Qw3Er4Ty" * 5 + "\nMEDIA:" + str(HOME / "cache" / "scratch" / "figure.png")}, False),
+            ("media_partial_drop", {"cron": {"delivery_handler": str(handler)}}, {"id": "j12", "content": "partial\nMEDIA:" + str(HOME / "cache" / "scratch" / "figure.png") + "\nMEDIA:/nonexistent/y.png"}, False),
+            ("media_only_dropped", {"cron": {"delivery_handler": str(handler)}}, {"id": "j13", "content": "MEDIA:/nonexistent/z.png"}, False),
+            ("failure_error_on_second", {"cron": {"delivery_handler": str(handler)}}, {"id": "j14", "mode": "err_second"}, True),
+            ("no_handler_with_media", {"cron": {}}, {"id": "j15", "content": "hi\nMEDIA:/nonexistent/q.png"}, False),
+            ("load_config_fails", {"cron": {"delivery_handler": str(handler)}, "_raise": True}, {"id": "j16"}, False),
         ):
             fell_through.clear()
             (HOME / "handler.log").unlink(missing_ok=True)
-            sched.load_config = lambda cfg=cfg: cfg
-            res = delivery._deliver_result(dict(job), "cron output **bold**", for_failure=fail)
+            def _load(cfg=cfg):
+                if cfg.get("_raise"):
+                    raise RuntimeError("config unreadable")
+                return cfg
+            sched.load_config = _load
+            jd = dict(job)
+            res = delivery._deliver_result(jd, jd.pop("content", "cron output **bold**"), for_failure=fail)
             log = (HOME / "handler.log").read_text() if (HOME / "handler.log").exists() else ""
-            out[case] = {"result": res, "handler_log": log.replace(str(HOME), "{HOME}"), "fell_through": list(fell_through)}
+            out[case] = {"result": res, "handler_log": log.replace(str(HOME), "{HOME}"), "fell_through": list(fell_through),
+                         "reached_none": jd.get("last_delivery_reached_none")}
     finally:
         delivery._resolve_delivery_targets, delivery._prepare_target_delivery = orig_targets, orig_prepare
         sched.load_config, gateway.config.load_gateway_config = orig_load, orig_gw
