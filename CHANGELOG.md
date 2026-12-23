@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `overlay/paperbanana_publish.py`: принимается путь pixhost `/images/<n>/<file>`; при сбое jpg.wtf через прокси загрузка повторяется напрямую. Синхронно с dd (MR !323).
+
 ## 0.2.1 — 2026-12-13
 
 - Исправлено: при `turn_bubble` heartbeat «Работаю N мин» (`gateway/run_turn.py`, раз в 180 с) правил своё сообщение по синтетическому id `tb-draft:N`. Плагин передавал этот id штатному `edit_message`, а тот падал на `int()`: `Failed to edit Telegram message tb-draft:…`. В группах heartbeat получал id всего пузыря и мог перезаписать прогресс своим текстом.

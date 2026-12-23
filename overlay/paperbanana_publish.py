@@ -41,6 +41,8 @@ _MIME = {
     "webp": "image/webp",
 }
 _URL_PATH_RE = r"/[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp)"
+# Pixhost nests the file in a numbered directory: /images/<n>/<file>.
+_PIXHOST_PATH_RE = r"/images/[0-9]+/[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp)"
 _RESIDUAL_RE = re.compile(
     r"\bPAPERBANANA[ \t]*:?[ \t]*(?:\"[^\"\r\n]*(?:\"|$)|'[^'\r\n]*(?:'|$)"
     r"|(?:\r?\n[ \t]*)?/[^\s`<>\"']*|[^\s`<>\"']*)", re.IGNORECASE)
@@ -151,11 +153,12 @@ def _client_options(proxy: str | None, trust_env: bool) -> dict:
 
 def _validate_url(url: str) -> str:
     parsed = urlsplit(url)
-    if parsed.scheme != "https":
+    if parsed.scheme != "https" or parsed.query or parsed.fragment:
         raise ValueError("non-https url rejected")
     if parsed.netloc.lower() not in ("www.jpg.wtf", "jpg.wtf", "img1.pixhost.to", "img2.pixhost.to", "img3.pixhost.to"):
         raise ValueError("unexpected host")
-    if not re.fullmatch(_URL_PATH_RE, parsed.path):
+    path_re = _PIXHOST_PATH_RE if parsed.netloc.lower().endswith(".pixhost.to") else _URL_PATH_RE
+    if not re.fullmatch(path_re, parsed.path):
         raise ValueError("unexpected path")
     return url
 
@@ -184,16 +187,21 @@ def _url_from_response(resp, *, fallback: bool = False) -> str:
 def _upload(data: bytes, proxy: str | None, trust_env: bool) -> str:
     import httpx
     kind = _kind(data)
-    with httpx.Client(**_client_options(proxy, trust_env)) as client:
+    # The profile proxy sometimes stalls on jpg.wtf, so retry it once without the proxy.
+    routes = [(proxy, trust_env)] + ([(None, False)] if proxy else [])
+    for route in routes:
         try:
-            primary = client.post(UPLOAD_URL, files={"file": (f"illustration.{kind}", data, _MIME.get(kind, "image/png"))})
-            url = _url_from_response(primary)
+            with httpx.Client(**_client_options(*route)) as client:
+                primary = client.post(UPLOAD_URL, files={"file": (f"illustration.{kind}", data, _MIME.get(kind, "image/png"))})
+                url = _url_from_response(primary)
             if not url.lower().endswith("." + kind):
                 raise ValueError("jpg.wtf changed artifact type")
             return url
-        except Exception as primary_error:
-            if len(data) > PIXHOST_MAX_BYTES:
-                raise primary_error
+        except Exception as exc:
+            primary_error = exc
+    if len(data) > PIXHOST_MAX_BYTES:
+        raise primary_error
+    with httpx.Client(**_client_options(proxy, trust_env)) as client:
         fallback = client.post(
             PIXHOST_URL,
             files={"img": (f"illustration.{kind}", data, _MIME.get(kind, "image/png"))},
