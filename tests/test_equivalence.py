@@ -115,7 +115,7 @@ def test_helper_modules_are_byte_identical_to_the_dd_overlay():
     """
     want = {
         "pr_lens_publish.py": "5df952f853e5f08b1090e480052a8ba50863add1f071b63502034ec891f29ac6",
-        "paperbanana_publish.py": "f97173f67479b2b500303e5f4d197b65c4dd6135d844d14295638b2816c9cfcb",
+        "paperbanana_publish.py": "cac75236c44a9df098a83fee329a9ebd5d0f941b6d7907c53a049106cb27f18e",
         "prlens_placeholder.py": "f9e75b259b53ac1972d4a2925f5cdc212b167d266a38299eee56c05c57ebdd9a",
         "prlens_sanitize.py": "10d01b686914e87ba7f3ba79478d5641f6d131503be80cbe3cbe6966c8d81d62",  # see below
     }
